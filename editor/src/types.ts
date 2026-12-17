@@ -1,10 +1,12 @@
 // Mirrors shared/dialog.schema.json and the plugin's DialogDef record.
 
-export type DialogType = 'notice' | 'confirmation' | 'multi_action';
+export type DialogType = 'notice' | 'confirmation' | 'multi_action' | 'inventory';
 export type BodyType = 'text' | 'item';
 export type InputType = 'text' | 'bool' | 'single_option' | 'number_range';
 export type ActionType =
+  | 'open'
   | 'open_dialog'
+  | 'open_menu'
   | 'player_command'
   | 'console_command'
   | 'message'
@@ -59,6 +61,19 @@ export interface DialogButton {
   actions: DialogAction[];
 }
 
+export interface MenuSlot {
+  slot: number;
+  material: string;
+  amount?: number;
+  name?: string;
+  lore?: string[];
+  glow?: boolean;
+  customModelData?: number;
+  actions: DialogAction[];
+  rightActions?: DialogAction[];
+  shiftActions?: DialogAction[];
+}
+
 export interface DialogDef {
   id: string;
   title: string;
@@ -72,10 +87,15 @@ export interface DialogDef {
   inputs: DialogInput[];
   buttons: DialogButton[];
   exitButton?: DialogButton;
+  rows?: number;
+  filler?: string;
+  slots?: MenuSlot[];
 }
 
 export const ACTION_TYPES: ActionType[] = [
+  'open',
   'open_dialog',
+  'open_menu',
   'player_command',
   'console_command',
   'message',
@@ -100,6 +120,31 @@ export function validateDialog(def: DialogDef): string[] {
   }
   if (def.type === 'multi_action' && def.buttons.length === 0 && !def.exitButton) {
     errors.push('multi_action dialogs need at least 1 button or an exit button');
+  }
+  if (def.type === 'inventory') {
+    const rows = def.rows ?? 3;
+    if (rows < 1 || rows > 6) errors.push('rows must be between 1 and 6');
+    const seen = new Set<number>();
+    for (const item of def.slots ?? []) {
+      if (item.slot < 0 || item.slot >= rows * 9) {
+        errors.push(`slot ${item.slot} is outside a ${rows} row menu (0 to ${rows * 9 - 1})`);
+      } else if (seen.has(item.slot)) {
+        errors.push(`duplicate slot ${item.slot}`);
+      }
+      seen.add(item.slot);
+      if (!item.material?.trim()) errors.push(`slot ${item.slot} needs a material`);
+      if (item.amount !== undefined && (item.amount < 1 || item.amount > 64)) {
+        errors.push(`slot ${item.slot} amount must be between 1 and 64`);
+      }
+      for (const action of [...item.actions, ...(item.rightActions ?? []), ...(item.shiftActions ?? [])]) {
+        if (action.type !== 'close' && !action.value?.trim()) {
+          errors.push(`slot ${item.slot} action '${action.type}' needs a value`);
+        }
+        if (action.type === 'open_url' && action.value && !/^https?:\/\//.test(action.value)) {
+          errors.push(`slot ${item.slot} open_url must start with http:// or https://`);
+        }
+      }
+    }
   }
   const keys = new Set<string>();
   for (const input of def.inputs) {
@@ -133,8 +178,10 @@ export function validateDialog(def: DialogDef): string[] {
 /** Drop empty optional fields so exported JSON stays clean. */
 export function cleanDialog(def: DialogDef): DialogDef {
   return JSON.parse(
-    JSON.stringify(def, (_key, value) => {
+    JSON.stringify(def, (key, value) => {
       if (value === '' || value === undefined) return undefined;
+      if (Array.isArray(value) && value.length === 0) return undefined;
+      if (key === 'glow' && value === false) return undefined;
       return value;
     }),
   ) as DialogDef;

@@ -46,7 +46,7 @@ class SyncTest {
     private DialogDef def(String id, String title, DialogDef.Action... actions) {
         return new DialogDef(id, title, null, "multi_action", null, null, null, null,
                 List.of(), List.of(),
-                List.of(new DialogDef.Button("Go", null, null, List.of(actions))), null);
+                List.of(new DialogDef.Button("Go", null, null, List.of(actions))), null, null, null, List.of());
     }
 
     @Test
@@ -73,5 +73,18 @@ class SyncTest {
         DialogDiff.Result diff = DialogDiff.between(Map.of("welcome", welcome), List.of(welcome));
         assertTrue(diff.isEmpty());
         assertEquals(List.of("No changes."), diff.summaryLines());
+    }
+
+    @Test
+    void diffCallsOutConsoleCommandsInMenuItems() {
+        DialogDef menu = new DialogDef("menu", "Menu", null, "inventory", null, null, null, null,
+                List.of(), List.of(), List.of(), null, 3, null,
+                List.of(new DialogDef.SlotItem(13, "DIAMOND", null, "Free", List.of(), null, null,
+                        List.of(new DialogDef.Action("open", "welcome")),
+                        List.of(new DialogDef.Action("console_command", "give {player} diamond")),
+                        List.of())));
+        DialogDiff.Result diff = DialogDiff.between(Map.of(), List.of(menu));
+        assertEquals(List.of("menu"), diff.added());
+        assertEquals(List.of("menu: give {player} diamond"), diff.newConsoleCommands());
     }
 }

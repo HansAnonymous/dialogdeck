@@ -14,9 +14,19 @@ server. Free and open source, editor and relay included.
 ### Plugin (Paper, Java 25)
 
 - Loads dialog definitions from `plugins/DialogDeck/dialogs/*.json`.
-- Renders them with Paper's dialog API. No resource pack, no client mod.
-- Buttons run actions: open another dialog, player command, console command,
-  message, open URL, suggest command, copy to clipboard, sound, close.
+- Renders native dialogs with Paper's dialog API and chest inventory menus
+  with the Bukkit inventory API. No resource pack, no client mod.
+- One collection, two kinds: a menu is a definition with
+  `"type": "inventory"` in the same folder, editor list, and sync payload.
+  The generic `open` action resolves either kind, so dialogs and menus open
+  each other (`open_dialog` and `open_menu` are aliases).
+- Buttons and menu items run the same actions through one runner: open,
+  player command, console command, message, open URL, suggest command, copy
+  to clipboard, sound, close. Menu items add right and shift click action
+  lists with fallback to the plain list.
+- Menus are guarded by a custom inventory holder: every click and drag
+  while a menu is open is cancelled, including shift-clicks from the player
+  inventory, so items cannot be taken or duplicated.
 - Inputs: text, boolean, single option, number range. Input values can be
   substituted into action values with `{input:key}`.
 - Hot reload with `/dialogdeck reload`. Bad files are skipped with a clear
@@ -26,7 +36,10 @@ server. Free and open source, editor and relay included.
 
 - React and TypeScript, hosted as a static site, no account.
 - Edits the same JSON schema the plugin reads (`shared/dialog.schema.json`).
-- Approximate live preview, templates, import and export as files.
+- Approximate live preview, templates, import and export as files. Menus get
+  a 9-wide grid editor with a searchable material picker, filler and border
+  helpers, and per-click-type action editors. Grid slots show material names
+  in v1; item sprites need an image source we can ship.
 - With a sync session it can also push a draft to the admin in game for a
   real preview ("preview on me").
 
@@ -87,8 +100,10 @@ with their own arguments.
 2. Editor with preview, templates, import and export.
 3. Relay sync sessions with encrypted payloads and in-game apply. Done.
 4. Preview on me, version history with diffs, shareable templates.
-5. Later, maybe: per-dialog custom commands, PlaceholderAPI, Folia check,
-   Bedrock form fallback through Floodgate, drawn resource pack screens.
+5. Inventory menus: chest GUIs in the same collection, grid editor, sync
+   included. Done.
+6. Later, maybe: per-dialog custom commands, PlaceholderAPI, Folia check,
+   Bedrock form fallback through Floodgate, drawn resource pack screens,
+   item sprites in the grid editor.
 
-Out of scope for v1: chest inventory menus, freeform resource pack GUIs.
-Native dialogs only.
+Out of scope: freeform resource pack GUIs.

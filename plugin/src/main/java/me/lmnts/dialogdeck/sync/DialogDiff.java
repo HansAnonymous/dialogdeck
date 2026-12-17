@@ -93,13 +93,23 @@ public final class DialogDiff {
                 buttons.add(def.exitButton());
             }
             for (DialogDef.Button button : buttons) {
-                for (DialogDef.Action action : button.actions()) {
-                    if ("console_command".equals(action.type()) && action.value() != null) {
-                        commands.add(def.id() + ": " + action.value());
-                    }
-                }
+                collect(def, button.actions(), commands);
+            }
+            for (DialogDef.SlotItem item : def.slots()) {
+                collect(def, item.actions(), commands);
+                collect(def, item.rightActions(), commands);
+                collect(def, item.shiftActions(), commands);
             }
         }
         return commands;
+    }
+
+    private static void collect(DialogDef def, List<DialogDef.Action> actions,
+                                TreeSet<String> commands) {
+        for (DialogDef.Action action : actions) {
+            if ("console_command".equals(action.type()) && action.value() != null) {
+                commands.add(def.id() + ": " + action.value());
+            }
+        }
     }
 }

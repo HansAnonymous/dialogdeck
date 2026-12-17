@@ -1,26 +1,40 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   ACTION_TYPES,
   cleanDialog,
   validateDialog,
   type ActionType,
+  type DialogAction,
   type DialogButton,
   type DialogDef,
   type DialogInput,
   type InputType,
+  type MenuSlot,
 } from './types';
 import { TEMPLATES, blankDialog } from './templates';
+import { MATERIALS } from './materials';
 import { renderMiniMessage } from './minimessage';
 import { fetchSnapshot, parseSessionLink, pushResult, type SyncSession } from './sync';
 
 const STORAGE_KEY = 'dialogdeck-editor-v1';
+
+function normalize(def: DialogDef): DialogDef {
+  return {
+    ...def,
+    type: def.type ?? 'multi_action',
+    body: def.body ?? [],
+    inputs: def.inputs ?? [],
+    buttons: def.buttons ?? [],
+    slots: def.slots ?? [],
+  };
+}
 
 function loadInitial(): DialogDef[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as DialogDef[];
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed.map(normalize);
     }
   } catch {
     // fall through to templates
@@ -43,6 +57,7 @@ export default function App() {
   const [notice, setNotice] = useState('');
   const [session, setSession] = useState<SyncSession | null>(null);
   const [saving, setSaving] = useState(false);
+  const [selectedSlot, setSelectedSlot] = useState(13);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -58,13 +73,7 @@ export default function App() {
     setNotice('Loading dialogs from your server...');
     fetchSnapshot(parsed)
       .then((payload) => {
-        const incoming = payload.dialogs.map((def) => ({
-          ...def,
-          type: def.type ?? 'multi_action',
-          body: def.body ?? [],
-          inputs: def.inputs ?? [],
-          buttons: def.buttons ?? [],
-        }));
+        const incoming = payload.dialogs.map(normalize);
         setDialogs(incoming.length > 0 ? incoming : [blankDialog('welcome')]);
         if (incoming[0]) setSelectedId(incoming[0].id);
         setNotice(`Connected to your server. ${incoming.length} dialog(s) loaded. Edit, then Save to server.`);
@@ -136,13 +145,7 @@ export default function App() {
         setDialogs((all) => {
           const merged = [...all];
           for (const def of incoming) {
-            const normalized: DialogDef = {
-              ...def,
-              type: def.type ?? 'multi_action',
-              body: def.body ?? [],
-              inputs: def.inputs ?? [],
-              buttons: def.buttons ?? [],
-            };
+            const normalized = normalize(def);
             const idx = merged.findIndex((d) => d.id === normalized.id);
             if (idx >= 0) merged[idx] = normalized;
             else merged.push(normalized);
@@ -172,6 +175,7 @@ export default function App() {
               onClick={() => setSelectedId(d.id)}
             >
               {d.id}
+              {d.type === 'inventory' && <span className="kind-tag">menu</span>}
             </button>
           ))}
         </div>
@@ -254,18 +258,21 @@ export default function App() {
                 <option value="multi_action">multi_action</option>
                 <option value="confirmation">confirmation</option>
                 <option value="notice">notice</option>
+                <option value="inventory">inventory (chest menu)</option>
               </select>
             </label>
-            <label>
-              columns
-              <input
-                type="number"
-                min={1}
-                max={4}
-                value={selected.columns ?? 2}
-                onChange={(e) => update((d) => (d.columns = Number(e.target.value)))}
-              />
-            </label>
+            {selected.type !== 'inventory' && (
+              <label>
+                columns
+                <input
+                  type="number"
+                  min={1}
+                  max={4}
+                  value={selected.columns ?? 2}
+                  onChange={(e) => update((d) => (d.columns = Number(e.target.value)))}
+                />
+              </label>
+            )}
             <label>
               permission (optional)
               <input
@@ -284,6 +291,15 @@ export default function App() {
           )}
         </section>
 
+        {selected.type === 'inventory' ? (
+          <MenuEditor
+            def={selected}
+            selectedSlot={selectedSlot}
+            onSelectSlot={setSelectedSlot}
+            update={update}
+          />
+        ) : (
+          <>
         <section>
           <h2>Body</h2>
           {selected.body.map((element, i) => (
@@ -381,12 +397,18 @@ export default function App() {
             </button>
           )}
         </section>
+          </>
+        )}
       </main>
 
       <aside className="preview-pane">
         <h2>Preview</h2>
         <Preview def={selected} />
-        <p className="hint">Approximate. The game client lays dialogs out itself.</p>
+        <p className="hint">
+          {selected.type === 'inventory'
+            ? 'Approximate. Slot labels show item names; the game shows real items.'
+            : 'Approximate. The game client lays dialogs out itself.'}
+        </p>
         <details>
           <summary>JSON</summary>
           <pre>{JSON.stringify(cleanDialog(selected), null, 2)}</pre>
@@ -504,14 +526,28 @@ function ButtonEditor({
         />
         <button onClick={onRemove}>Remove</button>
       </div>
-      {button.actions.map((action, i) => (
+      <ActionListEditor actions={button.actions} onChange={(actions) => set({ actions })} />
+    </div>
+  );
+}
+
+function ActionListEditor({
+  actions,
+  onChange,
+}: {
+  actions: DialogAction[];
+  onChange: (next: DialogAction[]) => void;
+}) {
+  return (
+    <>
+      {actions.map((action, i) => (
         <div className="row" key={i}>
           <select
             value={action.type}
             onChange={(e) => {
-              const actions = [...button.actions];
-              actions[i] = { ...action, type: e.target.value as ActionType };
-              set({ actions });
+              const next = [...actions];
+              next[i] = { ...action, type: e.target.value as ActionType };
+              onChange(next);
             }}
           >
             {ACTION_TYPES.map((t) => (
@@ -526,30 +562,242 @@ function ButtonEditor({
               value={action.value ?? ''}
               placeholder={actionPlaceholder(action.type)}
               onChange={(e) => {
-                const actions = [...button.actions];
-                actions[i] = { ...action, value: e.target.value };
-                set({ actions });
+                const next = [...actions];
+                next[i] = { ...action, value: e.target.value };
+                onChange(next);
               }}
             />
           )}
-          <button
-            onClick={() => set({ actions: button.actions.filter((_, idx) => idx !== i) })}
-          >
-            ✕
-          </button>
+          <button onClick={() => onChange(actions.filter((_, idx) => idx !== i))}>✕</button>
         </div>
       ))}
-      <button onClick={() => set({ actions: [...button.actions, { type: 'message', value: '' }] })}>
-        Add action
-      </button>
+      <button onClick={() => onChange([...actions, { type: 'message', value: '' }])}>Add action</button>
+    </>
+  );
+}
+
+function MaterialPicker({
+  value,
+  placeholder,
+  onChange,
+}: {
+  value: string;
+  placeholder?: string;
+  onChange: (next: string) => void;
+}) {
+  const listId = useId();
+  return (
+    <>
+      <input
+        className="grow"
+        value={value}
+        placeholder={placeholder ?? 'Material, e.g. COMPASS'}
+        list={listId}
+        onChange={(e) => onChange(e.target.value.toUpperCase())}
+      />
+      <datalist id={listId}>
+        {MATERIALS.map((m) => (
+          <option key={m} value={m} />
+        ))}
+      </datalist>
+    </>
+  );
+}
+
+function MenuEditor({
+  def,
+  selectedSlot,
+  onSelectSlot,
+  update,
+}: {
+  def: DialogDef;
+  selectedSlot: number;
+  onSelectSlot: (slot: number) => void;
+  update: (mutator: (draft: DialogDef) => void) => void;
+}) {
+  const rows = def.rows ?? 3;
+  const slots = def.slots ?? [];
+  const itemAt = (slot: number) => slots.find((item) => item.slot === slot);
+  const effectiveSlot = Math.min(selectedSlot, rows * 9 - 1);
+  const selected = itemAt(effectiveSlot);
+  const [borderMaterial, setBorderMaterial] = useState('BLACK_STAINED_GLASS_PANE');
+
+  function setItem(next: MenuSlot | undefined) {
+    update((d) => {
+      d.slots = (d.slots ?? []).filter((item) => item.slot !== effectiveSlot);
+      if (next) d.slots.push(next);
+      d.slots.sort((a, b) => a.slot - b.slot);
+    });
+  }
+
+  function fillBorder() {
+    update((d) => {
+      const border = new Set<number>();
+      for (let i = 0; i < rows * 9; i++) {
+        const row = Math.floor(i / 9);
+        const col = i % 9;
+        if (row === 0 || row === rows - 1 || col === 0 || col === 8) border.add(i);
+      }
+      d.slots = (d.slots ?? []).filter((item) => !border.has(item.slot));
+      for (const slot of border) {
+        d.slots.push({ slot, material: borderMaterial || 'BLACK_STAINED_GLASS_PANE', name: ' ', actions: [] });
+      }
+      d.slots.sort((a, b) => a.slot - b.slot);
+    });
+  }
+
+  return (
+    <section>
+      <h2>Menu</h2>
+      <div className="row">
+        <label>
+          rows
+          <select
+            value={rows}
+            onChange={(e) => update((d) => (d.rows = Number(e.target.value)))}
+          >
+            {[1, 2, 3, 4, 5, 6].map((r) => (
+              <option key={r} value={r}>
+                {r} ({r * 9} slots)
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          filler material (optional, fills empty slots)
+          <MaterialPicker
+            value={def.filler ?? ''}
+            placeholder="e.g. GRAY_STAINED_GLASS_PANE"
+            onChange={(next) => update((d) => (d.filler = next || undefined))}
+          />
+        </label>
+      </div>
+      <div className="row">
+        <label>
+          border material
+          <MaterialPicker value={borderMaterial} onChange={setBorderMaterial} />
+        </label>
+        <button onClick={fillBorder}>Fill border</button>
+      </div>
+      <p className="hint">Fill border replaces items on the edge slots with plain panes. Click a slot to edit it.</p>
+      <div className="menu-grid" style={{ gridTemplateRows: `repeat(${rows}, 1fr)` }}>
+        {Array.from({ length: rows * 9 }, (_, slot) => {
+          const item = itemAt(slot);
+          const classes = ['menu-slot'];
+          if (slot === effectiveSlot) classes.push('selected');
+          if (item) classes.push('filled');
+          else if (def.filler) classes.push('filler');
+          return (
+            <button key={slot} className={classes.join(' ')} onClick={() => onSelectSlot(slot)}>
+              <span className="slot-num">{slot}</span>
+              <span className="slot-material">{item ? item.material : def.filler ?? ''}</span>
+              {item?.name?.trim() && <span className="slot-name">{renderMiniMessage(item.name)}</span>}
+            </button>
+          );
+        })}
+      </div>
+      <h3>Slot {effectiveSlot}</h3>
+      {selected ? (
+        <SlotEditor
+          item={selected}
+          onChange={(next) => setItem(next)}
+          onRemove={() => setItem(undefined)}
+        />
+      ) : (
+        <button
+          onClick={() =>
+            setItem({ slot: effectiveSlot, material: 'COMPASS', name: 'Item', actions: [] })
+          }
+        >
+          Add item to slot {effectiveSlot}
+        </button>
+      )}
+    </section>
+  );
+}
+
+function SlotEditor({
+  item,
+  onChange,
+  onRemove,
+}: {
+  item: MenuSlot;
+  onChange: (next: MenuSlot) => void;
+  onRemove: () => void;
+}) {
+  const set = (patch: Partial<MenuSlot>) => onChange({ ...item, ...patch });
+  return (
+    <div className="card">
+      <div className="row">
+        <MaterialPicker value={item.material} onChange={(material) => set({ material })} />
+        <label>
+          amount
+          <input
+            type="number"
+            min={1}
+            max={64}
+            value={item.amount ?? 1}
+            onChange={(e) => set({ amount: Number(e.target.value) })}
+          />
+        </label>
+        <button onClick={onRemove}>Clear slot</button>
+      </div>
+      <label>
+        name (MiniMessage)
+        <input value={item.name ?? ''} placeholder="Item name" onChange={(e) => set({ name: e.target.value || undefined })} />
+      </label>
+      <label>
+        lore, one line per row (MiniMessage)
+        <textarea
+          rows={3}
+          value={(item.lore ?? []).join('\n')}
+          onChange={(e) => set({ lore: e.target.value ? e.target.value.split('\n') : undefined })}
+        />
+      </label>
+      <div className="row">
+        <label className="row">
+          <input
+            type="checkbox"
+            checked={item.glow ?? false}
+            onChange={(e) => set({ glow: e.target.checked || undefined })}
+          />
+          glow
+        </label>
+        <label>
+          custom model data (optional)
+          <input
+            type="number"
+            value={item.customModelData ?? ''}
+            onChange={(e) =>
+              set({ customModelData: e.target.value ? Number(e.target.value) : undefined })
+            }
+          />
+        </label>
+      </div>
+      <h3>Left click actions</h3>
+      <ActionListEditor actions={item.actions} onChange={(actions) => set({ actions })} />
+      <h3>Right click actions (empty = same as left)</h3>
+      <ActionListEditor
+        actions={item.rightActions ?? []}
+        onChange={(rightActions) => set({ rightActions: rightActions.length ? rightActions : undefined })}
+      />
+      <h3>Shift click actions (empty = same as left)</h3>
+      <ActionListEditor
+        actions={item.shiftActions ?? []}
+        onChange={(shiftActions) => set({ shiftActions: shiftActions.length ? shiftActions : undefined })}
+      />
     </div>
   );
 }
 
 function actionPlaceholder(type: ActionType): string {
   switch (type) {
+    case 'open':
+      return 'dialog or menu id';
     case 'open_dialog':
       return 'dialog id';
+    case 'open_menu':
+      return 'menu id';
     case 'player_command':
     case 'console_command':
     case 'suggest_command':
@@ -564,6 +812,7 @@ function actionPlaceholder(type: ActionType): string {
 }
 
 function Preview({ def }: { def: DialogDef }) {
+  if (def.type === 'inventory') return <MenuPreview def={def} />;
   const columns = def.type === 'multi_action' ? def.columns ?? 2 : def.buttons.length || 1;
   return (
     <div className="mc-dialog">
@@ -611,6 +860,32 @@ function Preview({ def }: { def: DialogDef }) {
       {def.exitButton && def.type === 'multi_action' && (
         <button className="mc-button mc-exit">{renderMiniMessage(def.exitButton.label)}</button>
       )}
+    </div>
+  );
+}
+
+function MenuPreview({ def }: { def: DialogDef }) {
+  const rows = def.rows ?? 3;
+  const itemAt = (slot: number) => (def.slots ?? []).find((item) => item.slot === slot);
+  return (
+    <div className="mc-chest">
+      <div className="mc-chest-title">{renderMiniMessage(def.title)}</div>
+      <div className="mc-chest-grid">
+        {Array.from({ length: rows * 9 }, (_, slot) => {
+          const item = itemAt(slot);
+          const label = item?.name?.trim() ? item.name : item?.material ?? def.filler ?? '';
+          return (
+            <div
+              key={slot}
+              className={item ? 'mc-chest-slot filled' : 'mc-chest-slot'}
+              title={item ? `${item.material} (slot ${slot})` : `slot ${slot}`}
+            >
+              {label ? renderMiniMessage(label) : ''}
+              {item && (item.amount ?? 1) > 1 && <span className="mc-chest-amount">{item.amount}</span>}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

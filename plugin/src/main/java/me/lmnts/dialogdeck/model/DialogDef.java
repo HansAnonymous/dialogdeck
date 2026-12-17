@@ -18,13 +18,26 @@ public record DialogDef(
         List<Body> body,
         List<Input> inputs,
         List<Button> buttons,
-        Button exitButton
+        Button exitButton,
+        Integer rows,
+        String filler,
+        List<SlotItem> slots
 ) {
     public DialogDef {
         type = type == null || type.isBlank() ? "multi_action" : type;
         body = body == null ? List.of() : List.copyOf(body);
         inputs = inputs == null ? List.of() : List.copyOf(inputs);
         buttons = buttons == null ? List.of() : List.copyOf(buttons);
+        slots = slots == null ? List.of() : List.copyOf(slots);
+    }
+
+    /** True for chest inventory menus, false for native dialogs. */
+    public boolean isMenu() {
+        return "inventory".equals(type);
+    }
+
+    public int rowsOrDefault() {
+        return rows == null ? 3 : rows;
     }
 
     public int columnsOrDefault() {
@@ -97,5 +110,42 @@ public record DialogDef(
     }
 
     public record Action(String type, String value) {
+    }
+
+    /**
+     * One clickable item in an inventory menu. Slot is 0-based, left to right,
+     * top to bottom, so slot 13 is the center of a 3 row menu. Right and shift
+     * click actions fall back to the plain actions when absent.
+     */
+    public record SlotItem(
+            Integer slot,
+            String material,
+            Integer amount,
+            String name,
+            List<String> lore,
+            Boolean glow,
+            Integer customModelData,
+            List<Action> actions,
+            List<Action> rightActions,
+            List<Action> shiftActions
+    ) {
+        public SlotItem {
+            lore = lore == null ? List.of() : List.copyOf(lore);
+            actions = actions == null ? List.of() : List.copyOf(actions);
+            rightActions = rightActions == null ? List.of() : List.copyOf(rightActions);
+            shiftActions = shiftActions == null ? List.of() : List.copyOf(shiftActions);
+        }
+
+        public int slotOrDefault() {
+            return slot == null ? -1 : slot;
+        }
+
+        public int amountOrDefault() {
+            return amount == null ? 1 : amount;
+        }
+
+        public boolean glowOrDefault() {
+            return glow != null && glow;
+        }
     }
 }

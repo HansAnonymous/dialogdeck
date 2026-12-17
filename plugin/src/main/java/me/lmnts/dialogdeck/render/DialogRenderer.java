@@ -10,14 +10,9 @@ import io.papermc.paper.registry.data.dialog.input.DialogInput;
 import io.papermc.paper.registry.data.dialog.input.SingleOptionDialogInput;
 import io.papermc.paper.registry.data.dialog.type.DialogType;
 import me.lmnts.dialogdeck.model.DialogDef;
-import me.lmnts.dialogdeck.model.Placeholders;
-import net.kyori.adventure.key.Key;
-import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickCallback;
 import net.kyori.adventure.text.event.ClickEvent;
-import net.kyori.adventure.text.minimessage.MiniMessage;
-import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -29,20 +24,15 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
-import java.util.logging.Level;
 
 /**
  * Turns a DialogDef into a native Paper dialog and runs button actions.
  */
 public final class DialogRenderer {
-    private static final MiniMessage MINI = MiniMessage.miniMessage();
+    private final ActionRunner actions;
 
-    private final Plugin plugin;
-    private final BiConsumer<Player, String> openDialog;
-
-    public DialogRenderer(Plugin plugin, BiConsumer<Player, String> openDialog) {
-        this.plugin = plugin;
-        this.openDialog = openDialog;
+    public DialogRenderer(Plugin plugin, BiConsumer<Player, String> open) {
+        this.actions = new ActionRunner(plugin, open);
     }
 
     public void show(Player player, DialogDef def) {
@@ -170,7 +160,7 @@ public final class DialogRenderer {
             if (!value.contains("{")) {
                 ClickEvent event = switch (only.type()) {
                     case "open_url" -> ClickEvent.openUrl(value);
-                    case "suggest_command" -> ClickEvent.suggestCommand(withSlash(value));
+                    case "suggest_command" -> ClickEvent.suggestCommand(ActionRunner.withSlash(value));
                     case "copy_to_clipboard" -> ClickEvent.copyToClipboard(value);
                     default -> null;
                 };
@@ -193,36 +183,9 @@ public final class DialogRenderer {
 
     private void runActions(DialogDef def, DialogDef.Button button, Player player,
                             DialogResponseView view) {
-        Map<String, String> values = inputValues(def, view);
-        for (DialogDef.Action action : button.actions()) {
-            String value = Placeholders.substitute(action.value(), player.getName(),
-                    player.getUniqueId(), values);
-            try {
-                runAction(action.type(), value, player);
-            } catch (RuntimeException e) {
-                plugin.getLogger().log(Level.WARNING,
-                        "Dialog '" + def.id() + "' button '" + button.label()
-                                + "' action '" + action.type() + "' failed", e);
-            }
-        }
-    }
-
-    private void runAction(String type, String value, Player player) {
-        switch (type) {
-            case "open_dialog" -> openDialog.accept(player, value.trim());
-            case "player_command" -> Bukkit.dispatchCommand(player, stripSlash(value));
-            case "console_command" -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(), stripSlash(value));
-            case "message" -> player.sendMessage(text(value));
-            case "open_url" -> player.sendMessage(Component.text("Open: ")
-                    .append(Component.text(value).clickEvent(ClickEvent.openUrl(value))));
-            case "suggest_command" -> player.sendMessage(Component.text("Click to fill chat: " + withSlash(value))
-                    .clickEvent(ClickEvent.suggestCommand(withSlash(value))));
-            case "copy_to_clipboard" -> player.sendMessage(Component.text("Click to copy: " + value)
-                    .clickEvent(ClickEvent.copyToClipboard(value)));
-            case "sound" -> player.playSound(Sound.sound(Key.key(value), Sound.Source.MASTER, 1f, 1f));
-            case "close" -> player.closeDialog();
-            default -> plugin.getLogger().warning("Unknown dialog action type: " + type);
-        }
+        actions.run(player, button.actions(), inputValues(def, view),
+                player::closeDialog,
+                "Dialog '" + def.id() + "' button '" + button.label() + "'");
     }
 
     private Map<String, String> inputValues(DialogDef def, DialogResponseView view) {
@@ -260,23 +223,7 @@ public final class DialogRenderer {
         return values;
     }
 
-    private Component text(String miniMessage) {
-        return MINI.deserialize(miniMessage == null ? "" : miniMessage);
-    }
-
     private Component text(String miniMessage, Player player) {
-        String substituted = Placeholders.substitute(miniMessage, player.getName(),
-                player.getUniqueId(), Map.of());
-        return MINI.deserialize(substituted);
-    }
-
-    private String stripSlash(String command) {
-        String trimmed = command.trim();
-        return trimmed.startsWith("/") ? trimmed.substring(1) : trimmed;
-    }
-
-    private String withSlash(String command) {
-        String trimmed = command.trim();
-        return trimmed.startsWith("/") ? trimmed : "/" + trimmed;
+        return ActionRunner.text(miniMessage, player);
     }
 }

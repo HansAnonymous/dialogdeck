@@ -3,6 +3,7 @@ package me.lmnts.dialogdeck;
 import me.lmnts.dialogdeck.command.DialogDeckCommand;
 import me.lmnts.dialogdeck.model.DialogDef;
 import me.lmnts.dialogdeck.render.DialogRenderer;
+import me.lmnts.dialogdeck.render.MenuRenderer;
 import me.lmnts.dialogdeck.sync.EditorSessionManager;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -15,17 +16,20 @@ import java.util.List;
 
 public final class DialogDeckPlugin extends JavaPlugin {
     private static final List<String> EXAMPLES = List.of(
-            "welcome.json", "warps.json", "rules.json", "settings.json");
+            "welcome.json", "warps.json", "rules.json", "settings.json", "menu.json");
 
     private final DialogStore store = new DialogStore();
     private DialogRenderer renderer;
+    private MenuRenderer menus;
     private EditorSessionManager sessions;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
         sessions = new EditorSessionManager(this);
-        renderer = new DialogRenderer(this, (player, id) -> openDialog(player, id));
+        renderer = new DialogRenderer(this, (player, id) -> open(player, id));
+        menus = new MenuRenderer(this, (player, id) -> open(player, id));
+        getServer().getPluginManager().registerEvents(menus, this);
         saveExamples();
         DialogStore.LoadResult result = reloadDialogs();
         getLogger().info("Loaded " + result.loaded() + " dialog(s).");
@@ -65,10 +69,12 @@ public final class DialogDeckPlugin extends JavaPlugin {
     }
 
     /**
-     * Opens a dialog for a player if it exists and the player may see it.
-     * Returns false when the dialog is missing or permission is lacking.
+     * Opens a dialog or inventory menu for a player if it exists and the
+     * player may see it. Returns false when the id is missing or permission
+     * is lacking. This is the one entry point behind the open action, so
+     * dialogs and menus can open each other freely.
      */
-    public boolean openDialog(Player player, String id) {
+    public boolean open(Player player, String id) {
         DialogDef def = store.get(id);
         if (def == null) {
             return false;
@@ -77,7 +83,11 @@ public final class DialogDeckPlugin extends JavaPlugin {
                 && !player.hasPermission(def.permission())) {
             return false;
         }
-        renderer.show(player, def);
+        if (def.isMenu()) {
+            menus.show(player, def);
+        } else {
+            renderer.show(player, def);
+        }
         return true;
     }
 

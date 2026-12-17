@@ -15,12 +15,12 @@ import java.util.regex.Pattern;
 public final class DialogValidator {
     private static final Pattern ID = Pattern.compile("[a-z0-9][a-z0-9/_-]*");
     private static final Pattern INPUT_KEY = Pattern.compile("[A-Za-z0-9_]+");
-    private static final Set<String> TYPES = Set.of("notice", "confirmation", "multi_action");
+    private static final Set<String> TYPES = Set.of("notice", "confirmation", "multi_action", "inventory");
     private static final Set<String> AFTER_ACTIONS = Set.of("close", "none", "wait_for_response");
     private static final Set<String> BODY_TYPES = Set.of("text", "item");
     private static final Set<String> INPUT_TYPES = Set.of("text", "bool", "single_option", "number_range");
     private static final Set<String> ACTION_TYPES = Set.of(
-            "open_dialog", "player_command", "console_command", "message",
+            "open", "open_dialog", "open_menu", "player_command", "console_command", "message",
             "open_url", "suggest_command", "copy_to_clipboard", "sound", "close");
 
     private DialogValidator() {
@@ -57,6 +57,9 @@ public final class DialogValidator {
                     errors.add("notice dialogs allow at most 1 button, got " + def.buttons().size());
                 }
             }
+            case "inventory" -> {
+                // Menus are validated below; buttons and inputs do not apply.
+            }
             default -> {
                 if (def.buttons().isEmpty() && def.exitButton() == null) {
                     errors.add("multi_action dialogs need at least 1 button or an exitButton");
@@ -76,6 +79,7 @@ public final class DialogValidator {
         if (def.exitButton() != null) {
             validateButton(def.exitButton(), errors);
         }
+        validateMenu(def, errors);
         return errors;
     }
 
@@ -165,18 +169,53 @@ public final class DialogValidator {
         if (button.width() != null && (button.width() < 1 || button.width() > 1024)) {
             errors.add("button '" + button.label() + "' width must be between 1 and 1024");
         }
-        for (DialogDef.Action action : button.actions()) {
+        validateActions("button '" + button.label() + "'", button.actions(), errors);
+    }
+
+    private static void validateActions(String owner, List<DialogDef.Action> actions,
+                                        List<String> errors) {
+        for (DialogDef.Action action : actions) {
             if (action.type() == null || !ACTION_TYPES.contains(action.type())) {
-                errors.add("button '" + button.label() + "' has unknown action type '" + action.type() + "'");
+                errors.add(owner + " has unknown action type '" + action.type() + "'");
                 continue;
             }
             if (!action.type().equals("close") && (action.value() == null || action.value().isBlank())) {
-                errors.add("button '" + button.label() + "' action '" + action.type() + "' needs a value");
+                errors.add(owner + " action '" + action.type() + "' needs a value");
             }
             if (action.type().equals("open_url") && action.value() != null
                     && !action.value().startsWith("http://") && !action.value().startsWith("https://")) {
-                errors.add("button '" + button.label() + "' open_url value must start with http:// or https://");
+                errors.add(owner + " open_url value must start with http:// or https://");
             }
+        }
+    }
+
+    private static void validateMenu(DialogDef def, List<String> errors) {
+        if (def.rows() != null && (def.rows() < 1 || def.rows() > 6)) {
+            errors.add("rows must be between 1 and 6");
+        }
+        if (def.filler() != null && !def.filler().isBlank()
+                && Material.matchMaterial(def.filler()) == null) {
+            errors.add("filler has unknown material '" + def.filler() + "'");
+        }
+        int size = def.rowsOrDefault() * 9;
+        Set<Integer> seenSlots = new HashSet<>();
+        for (DialogDef.SlotItem item : def.slots()) {
+            int slot = item.slotOrDefault();
+            if (slot < 0 || slot >= size) {
+                errors.add("slot " + slot + " is outside a " + def.rowsOrDefault()
+                        + " row menu (0 to " + (size - 1) + ")");
+            } else if (!seenSlots.add(slot)) {
+                errors.add("duplicate slot " + slot);
+            }
+            if (item.material() == null || Material.matchMaterial(item.material()) == null) {
+                errors.add("slot " + slot + " has unknown material '" + item.material() + "'");
+            }
+            if (item.amount() != null && (item.amount() < 1 || item.amount() > 64)) {
+                errors.add("slot " + slot + " amount must be between 1 and 64");
+            }
+            validateActions("slot " + slot, item.actions(), errors);
+            validateActions("slot " + slot + " right click", item.rightActions(), errors);
+            validateActions("slot " + slot + " shift click", item.shiftActions(), errors);
         }
     }
 }

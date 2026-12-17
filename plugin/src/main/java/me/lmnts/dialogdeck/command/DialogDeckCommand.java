@@ -63,21 +63,24 @@ public final class DialogDeckCommand implements CommandExecutor, TabCompleter {
                     NamedTextColor.YELLOW));
             return;
         }
-        if (!plugin.openDialog(target, args[1])) {
-            sender.sendMessage(Component.text("No dialog with id '" + args[1]
+        if (!plugin.open(target, args[1])) {
+            sender.sendMessage(Component.text("No dialog or menu with id '" + args[1]
                     + "', or " + target.getName() + " lacks permission for it.", NamedTextColor.RED));
         }
     }
 
     private void list(CommandSender sender) {
-        var ids = plugin.store().all().keySet().stream().sorted().toList();
-        if (ids.isEmpty()) {
+        var entries = plugin.store().all().values().stream()
+                .sorted(java.util.Comparator.comparing(me.lmnts.dialogdeck.model.DialogDef::id))
+                .map(def -> def.id() + " (" + def.type() + ")")
+                .toList();
+        if (entries.isEmpty()) {
             sender.sendMessage(Component.text("No dialogs loaded. Add JSON files to plugins/DialogDeck/dialogs/ "
                     + "and run /dialogdeck reload.", NamedTextColor.YELLOW));
             return;
         }
-        sender.sendMessage(Component.text("Dialogs (" + ids.size() + "): " + String.join(", ", ids),
-                NamedTextColor.GREEN));
+        sender.sendMessage(Component.text("Dialogs and menus (" + entries.size() + "): "
+                + String.join(", ", entries), NamedTextColor.GREEN));
     }
 
     private void reload(CommandSender sender) {

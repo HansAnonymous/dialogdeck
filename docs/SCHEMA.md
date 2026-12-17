@@ -37,8 +37,9 @@ fields use MiniMessage formatting, for example `<gold>Warps</gold>`.
 - `id` (required): lowercase letters, digits, `-`, `_`, `/`.
 - `title` (required): MiniMessage.
 - `externalTitle`: label shown on buttons that open this dialog from a list.
-- `type`: `notice` (one button), `confirmation` (exactly two buttons), or
-  `multi_action` (default, any number).
+- `type`: `notice` (one button), `confirmation` (exactly two buttons),
+  `multi_action` (default, any number), or `inventory` (a chest menu, see
+  below).
 - `columns`: button grid columns for `multi_action`, 1 to 4, default 2.
 - `canCloseWithEscape`: default true.
 - `afterAction`: `close`, `none`, or `wait_for_response`. Default `close`.
@@ -47,6 +48,9 @@ fields use MiniMessage formatting, for example `<gold>Warps</gold>`.
 - `inputs`: list of inputs.
 - `buttons`: list of buttons.
 - `exitButton`: optional separate exit button for `multi_action`.
+- `rows`: menu rows for `inventory`, 1 to 6, default 3.
+- `filler`: optional Bukkit material that fills empty menu slots.
+- `slots`: menu items for `inventory`.
 
 ## Body elements
 
@@ -69,7 +73,10 @@ Every input has a `key` (letters, digits, `_`) and a `label`.
 A button has a `label`, optional `tooltip`, optional `width`, and a list of
 `actions` run in order:
 
-- `open_dialog`: value is another dialog id.
+- `open`: value is another dialog or menu id. This is the generic form;
+  dialogs and menus can open each other.
+- `open_dialog` / `open_menu`: aliases of `open`, kept for older files and
+  explicit intent.
 - `player_command`: run as the clicking player, no leading slash.
 - `console_command`: run as console. Treat dialog authors as console admins.
 - `message`: MiniMessage sent to the player.
@@ -83,3 +90,51 @@ Action values can contain `{player}`, `{uuid}`, and `{input:key}` for input
 values from the same dialog. Player typed values have newlines stripped.
 Putting `{input:...}` into a `console_command` lets players supply arguments
 to that command, so only do it on purpose.
+
+## Inventory menus
+
+A menu is the same kind of file with `"type": "inventory"`. It lives in the
+same folder, shows in the same editor list, and syncs the same way. Menus
+have no inputs; that stays a dialog strength.
+
+```json
+{
+  "id": "menu",
+  "title": "<gold>Server menu</gold>",
+  "type": "inventory",
+  "rows": 3,
+  "filler": "GRAY_STAINED_GLASS_PANE",
+  "slots": [
+    {
+      "slot": 12,
+      "material": "COMPASS",
+      "name": "<aqua>Warps</aqua>",
+      "lore": ["<gray>Left click: warp list.</gray>"],
+      "glow": true,
+      "actions": [{ "type": "open", "value": "warps" }],
+      "rightActions": [{ "type": "player_command", "value": "spawn" }]
+    },
+    { "slot": 22, "material": "BARRIER", "name": "<red>Close</red>",
+      "actions": [{ "type": "close" }] }
+  ]
+}
+```
+
+Slot fields:
+
+- `slot` (required): 0-based, left to right, top to bottom. Slot 13 is the
+  center of a 3 row menu.
+- `material` (required): Bukkit material name.
+- `amount`: 1 to 64, default 1.
+- `name`: MiniMessage display name.
+- `lore`: list of MiniMessage lines.
+- `glow`: enchant glint without the enchant tooltip.
+- `customModelData`: integer, for resource pack models.
+- `actions`: run on left click.
+- `rightActions` / `shiftActions`: run on right or shift click. When absent,
+  those clicks run the plain `actions` instead.
+
+`{player}` and `{uuid}` work in the menu title, item names, and lore. Every
+click and drag while a menu is open is cancelled, so items can never be
+taken or duplicated. Filler slots and items with no actions do nothing when
+clicked.

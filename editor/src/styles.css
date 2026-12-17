@@ -271,3 +271,120 @@ button.primary {
 button.primary:disabled {
   opacity: 0.6;
 }
+
+.kind-tag {
+  float: right;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #8be28b;
+  border: 1px solid #2e7d32;
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+
+/* Menu grid editor */
+.menu-grid {
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  gap: 4px;
+  margin: 12px 0;
+}
+
+.menu-slot {
+  position: relative;
+  min-height: 64px;
+  padding: 14px 4px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  overflow: hidden;
+  background: #1b1e24;
+}
+
+.menu-slot.filled {
+  background: #262b33;
+}
+
+.menu-slot.filler {
+  opacity: 0.55;
+}
+
+.menu-slot.selected {
+  border-color: #ffaa00;
+  box-shadow: 0 0 0 1px #ffaa00;
+}
+
+.slot-num {
+  position: absolute;
+  top: 2px;
+  left: 5px;
+  font-size: 10px;
+  color: #9aa3ad;
+  font-family: ui-monospace, monospace;
+}
+
+.slot-material {
+  font-size: 9px;
+  font-family: ui-monospace, monospace;
+  color: #9aa3ad;
+  word-break: break-all;
+  text-align: center;
+}
+
+.slot-name {
+  font-size: 11px;
+  text-align: center;
+  word-break: break-word;
+}
+
+/* Approximate vanilla chest */
+.mc-chest {
+  background: #c6c6c6;
+  border: 2px solid #000;
+  outline: 1px solid #5a5a5a;
+  border-radius: 4px;
+  padding: 12px;
+  color: #3f3f3f;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+}
+
+.mc-chest-title {
+  font-size: 15px;
+  margin-bottom: 8px;
+}
+
+.mc-chest-grid {
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  gap: 2px;
+}
+
+.mc-chest-slot {
+  position: relative;
+  min-height: 44px;
+  background: #8b8b8b;
+  border: 2px solid;
+  border-color: #373737 #fff #fff #373737;
+  font-size: 9px;
+  padding: 3px;
+  overflow: hidden;
+  word-break: break-word;
+  text-align: center;
+  color: #222;
+}
+
+.mc-chest-slot.filled {
+  background: #a8a8a8;
+}
+
+.mc-chest-amount {
+  position: absolute;
+  right: 3px;
+  bottom: 1px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  text-shadow: 1px 1px 0 #3f3f3f;
+}
