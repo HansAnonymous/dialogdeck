@@ -1,0 +1,1 @@
+{"body":[{"text":"1. Be decent to each other.","type":"text"},{"text":"2. No griefing, no stealing.","type":"text"},{"text":"3. Ask staff if you are not sure.","type":"text"}],"buttons":[{"actions":[{"type":"sound","value":"minecraft:ui.button.click"},{"type":"close"}],"label":"Got it"}],"id":"rules","title":"<red>Server rules</red>","type":"notice"}

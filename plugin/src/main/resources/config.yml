@@ -1,0 +1,15 @@
+# DialogDeck configuration
+
+# Where the web editor is hosted. The default is the public editor.
+# Self-hosting? Point this at your own deployment of editor/.
+editor-url: "https://dialogdeck-nine.vercel.app"
+
+# Relay that carries encrypted editor sessions. The relay only ever stores
+# ciphertext. Self-hosting? Deploy relay/ and point this at it.
+relay-url: "https://dialogdeck-nine.vercel.app/api/relay"
+
+# How long an editor link stays valid, in minutes (max 60).
+session-ttl-minutes: 30
+
+# How often the plugin checks the relay for saved edits, in seconds.
+poll-seconds: 5

@@ -1,0 +1,273 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  background: #14161a;
+  color: #e8eaed;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: 260px minmax(420px, 1fr) 380px;
+  gap: 20px;
+  padding: 20px;
+  align-items: start;
+}
+
+@media (max-width: 1100px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+h1 {
+  margin: 0 0 4px;
+  font-size: 24px;
+}
+
+h2 {
+  font-size: 15px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #9aa3ad;
+  margin: 22px 0 10px;
+}
+
+h3 {
+  font-size: 14px;
+  color: #9aa3ad;
+  margin: 16px 0 8px;
+}
+
+.sub,
+.hint {
+  color: #9aa3ad;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.notice {
+  color: #8be28b;
+  font-size: 13px;
+}
+
+.errors {
+  color: #ff8a8a;
+  font-size: 13px;
+  padding-left: 18px;
+}
+
+.dialog-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 14px 0;
+}
+
+.dialog-item {
+  text-align: left;
+  font-family: ui-monospace, monospace;
+}
+
+.dialog-item.active {
+  border-color: #ffaa00;
+  color: #ffcf6e;
+}
+
+button {
+  background: #22262d;
+  color: #e8eaed;
+  border: 1px solid #3a4049;
+  border-radius: 6px;
+  padding: 7px 12px;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+button:hover:not(:disabled) {
+  border-color: #ffaa00;
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+input,
+select,
+textarea {
+  background: #1b1e24;
+  color: #e8eaed;
+  border: 1px solid #3a4049;
+  border-radius: 6px;
+  padding: 7px 9px;
+  font-size: 13px;
+  width: 100%;
+}
+
+input[type='checkbox'],
+input[type='range'] {
+  width: auto;
+}
+
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: #9aa3ad;
+  margin-bottom: 10px;
+  flex: 1;
+}
+
+.row {
+  display: flex;
+  gap: 8px;
+  align-items: end;
+  margin-bottom: 8px;
+}
+
+.row.wrap {
+  flex-wrap: wrap;
+}
+
+.col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.grow {
+  flex: 1;
+}
+
+.card {
+  border: 1px solid #2c313a;
+  border-radius: 8px;
+  padding: 10px;
+  margin-bottom: 10px;
+  background: #191c21;
+}
+
+.card .row:last-child {
+  margin-bottom: 0;
+}
+
+code {
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  background: #22262d;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+pre {
+  background: #101216;
+  border: 1px solid #2c313a;
+  border-radius: 8px;
+  padding: 12px;
+  overflow: auto;
+  font-size: 12px;
+  max-height: 420px;
+}
+
+/* Approximate vanilla dialog */
+.mc-dialog {
+  background: rgba(16, 16, 16, 0.92);
+  border: 2px solid #000;
+  outline: 1px solid #5a5a5a;
+  border-radius: 4px;
+  padding: 18px;
+  color: #fff;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+}
+
+.mc-title {
+  text-align: center;
+  font-size: 17px;
+  margin-bottom: 14px;
+  text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.55);
+}
+
+.mc-body {
+  font-size: 14px;
+  line-height: 1.45;
+  margin: 8px 0;
+  text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.55);
+}
+
+.mc-item {
+  display: inline-block;
+  background: #8b8b8b;
+  border: 2px solid;
+  border-color: #373737 #fff #fff #373737;
+  color: #222;
+  font-size: 11px;
+  font-family: ui-monospace, monospace;
+  padding: 10px 8px;
+  margin: 6px 0;
+}
+
+.mc-input {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 12px 0;
+  font-size: 13px;
+}
+
+.mc-input input[type='text'],
+.mc-input input:not([type]) {
+  background: #000;
+  border: 1px solid #a0a0a0;
+  color: #fff;
+  border-radius: 0;
+}
+
+.mc-buttons {
+  display: grid;
+  gap: 6px;
+  margin-top: 16px;
+}
+
+.mc-button {
+  background: linear-gradient(#7d7d7d, #5f5f5f 45%, #4c4c4c);
+  border: 2px solid #000;
+  outline: 1px solid #a8a8a8;
+  outline-offset: -3px;
+  border-radius: 0;
+  color: #fff;
+  text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.55);
+  padding: 9px 10px;
+  font-size: 14px;
+  width: 100%;
+}
+
+.mc-button:hover:not(:disabled) {
+  background: linear-gradient(#7b8fc4, #5d72ab 45%, #4a5d8f);
+  border-color: #000;
+}
+
+.mc-exit {
+  margin-top: 6px;
+}
+
+button.primary {
+  background: #2e7d32;
+  border-color: #43a047;
+  color: #fff;
+  font-weight: 600;
+  padding: 10px 14px;
+}
+
+button.primary:disabled {
+  opacity: 0.6;
+}

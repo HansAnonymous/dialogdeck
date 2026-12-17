@@ -1,0 +1,616 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ACTION_TYPES,
+  cleanDialog,
+  validateDialog,
+  type ActionType,
+  type DialogButton,
+  type DialogDef,
+  type DialogInput,
+  type InputType,
+} from './types';
+import { TEMPLATES, blankDialog } from './templates';
+import { renderMiniMessage } from './minimessage';
+import { fetchSnapshot, parseSessionLink, pushResult, type SyncSession } from './sync';
+
+const STORAGE_KEY = 'dialogdeck-editor-v1';
+
+function loadInitial(): DialogDef[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as DialogDef[];
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch {
+    // fall through to templates
+  }
+  return structuredClone(TEMPLATES);
+}
+
+function download(filename: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+export default function App() {
+  const [dialogs, setDialogs] = useState<DialogDef[]>(loadInitial);
+  const [selectedId, setSelectedId] = useState<string>(() => loadInitial()[0]?.id ?? '');
+  const [notice, setNotice] = useState('');
+  const [session, setSession] = useState<SyncSession | null>(null);
+  const [saving, setSaving] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!session) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(dialogs));
+    }
+  }, [dialogs, session]);
+
+  useEffect(() => {
+    const parsed = parseSessionLink(location.hash);
+    if (!parsed) return;
+    setSession(parsed);
+    setNotice('Loading dialogs from your server...');
+    fetchSnapshot(parsed)
+      .then((payload) => {
+        const incoming = payload.dialogs.map((def) => ({
+          ...def,
+          type: def.type ?? 'multi_action',
+          body: def.body ?? [],
+          inputs: def.inputs ?? [],
+          buttons: def.buttons ?? [],
+        }));
+        setDialogs(incoming.length > 0 ? incoming : [blankDialog('welcome')]);
+        if (incoming[0]) setSelectedId(incoming[0].id);
+        setNotice(`Connected to your server. ${incoming.length} dialog(s) loaded. Edit, then Save to server.`);
+      })
+      .catch((error: Error) => setNotice(error.message));
+  }, []);
+
+  async function saveToServer() {
+    if (!session) return;
+    setSaving(true);
+    try {
+      await pushResult(session, dialogs.map(cleanDialog));
+      setNotice('Sent to your server. Confirm in game with /dialogdeck apply to make it live.');
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Could not reach the relay.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const selected = dialogs.find((d) => d.id === selectedId) ?? dialogs[0];
+  const errors = useMemo(() => (selected ? validateDialog(selected) : []), [selected]);
+
+  function update(mutator: (draft: DialogDef) => void) {
+    if (!selected) return;
+    setDialogs((all) =>
+      all.map((d) => {
+        if (d.id !== selected.id) return d;
+        const draft = structuredClone(d);
+        mutator(draft);
+        return draft;
+      }),
+    );
+  }
+
+  function renameId(next: string) {
+    const old = selected.id;
+    update((d) => {
+      d.id = next;
+    });
+    setSelectedId(next);
+    void old;
+  }
+
+  function addDialog(from?: DialogDef) {
+    const base = from ? structuredClone(from) : blankDialog('new-dialog');
+    let id = base.id;
+    let n = 2;
+    while (dialogs.some((d) => d.id === id)) {
+      id = `${base.id}-${n++}`;
+    }
+    base.id = id;
+    setDialogs((all) => [...all, base]);
+    setSelectedId(id);
+  }
+
+  function deleteDialog() {
+    if (!selected || dialogs.length <= 1) return;
+    const rest = dialogs.filter((d) => d.id !== selected.id);
+    setDialogs(rest);
+    setSelectedId(rest[0].id);
+  }
+
+  function importFile(file: File) {
+    file.text().then((text) => {
+      try {
+        const parsed = JSON.parse(text) as DialogDef | DialogDef[];
+        const incoming = Array.isArray(parsed) ? parsed : [parsed];
+        setDialogs((all) => {
+          const merged = [...all];
+          for (const def of incoming) {
+            const normalized: DialogDef = {
+              ...def,
+              type: def.type ?? 'multi_action',
+              body: def.body ?? [],
+              inputs: def.inputs ?? [],
+              buttons: def.buttons ?? [],
+            };
+            const idx = merged.findIndex((d) => d.id === normalized.id);
+            if (idx >= 0) merged[idx] = normalized;
+            else merged.push(normalized);
+          }
+          return merged;
+        });
+        if (incoming[0]) setSelectedId(incoming[0].id);
+        setNotice(`Imported ${incoming.length} dialog(s).`);
+      } catch {
+        setNotice('That file is not valid dialog JSON.');
+      }
+    });
+  }
+
+  if (!selected) return <p style={{ padding: 24 }}>No dialogs. Reload the page.</p>;
+
+  return (
+    <div className="layout">
+      <aside className="sidebar">
+        <h1>DialogDeck</h1>
+        <p className="sub">Free native dialog menus, with a web editor.</p>
+        <div className="dialog-list">
+          {dialogs.map((d) => (
+            <button
+              key={d.id}
+              className={d.id === selected.id ? 'dialog-item active' : 'dialog-item'}
+              onClick={() => setSelectedId(d.id)}
+            >
+              {d.id}
+            </button>
+          ))}
+        </div>
+        <div className="row">
+          <button onClick={() => addDialog()}>New</button>
+          <button onClick={() => addDialog(selected)}>Duplicate</button>
+          <button onClick={deleteDialog} disabled={dialogs.length <= 1}>
+            Delete
+          </button>
+        </div>
+        <h2>Templates</h2>
+        <div className="row wrap">
+          {TEMPLATES.map((t) => (
+            <button key={t.id} onClick={() => addDialog(t)}>
+              {t.id}
+            </button>
+          ))}
+        </div>
+        <h2>Files</h2>
+        <div className="col">
+          <button
+            onClick={() => download(`${selected.id.replaceAll('/', '-')}.json`, JSON.stringify(cleanDialog(selected), null, 2))}
+          >
+            Export this dialog
+          </button>
+          <button onClick={() => download('dialogdeck-dialogs.json', JSON.stringify(dialogs.map(cleanDialog), null, 2))}>
+            Export all
+          </button>
+          <button onClick={() => fileRef.current?.click()}>Import JSON</button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="application/json"
+            hidden
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) importFile(file);
+              e.target.value = '';
+            }}
+          />
+        </div>
+        {session ? (
+          <div className="col">
+            <button className="primary" onClick={saveToServer} disabled={saving}>
+              {saving ? 'Saving...' : 'Save to server'}
+            </button>
+            <p className="hint">
+              You are editing a live server session. Nothing changes in game until an admin confirms
+              with <code>/dialogdeck apply</code>.
+            </p>
+          </div>
+        ) : (
+          <p className="hint">
+            Run <code>/dialogdeck editor</code> in game for a link that syncs edits back to your
+            server. Or drop exported files into <code>plugins/DialogDeck/dialogs/</code> and run{' '}
+            <code>/dialogdeck reload</code>.
+          </p>
+        )}
+        {notice && <p className="notice">{notice}</p>}
+      </aside>
+
+      <main className="editor">
+        <section>
+          <h2>Dialog</h2>
+          <label>
+            id
+            <input value={selected.id} onChange={(e) => renameId(e.target.value)} />
+          </label>
+          <label>
+            title (MiniMessage)
+            <input value={selected.title} onChange={(e) => update((d) => (d.title = e.target.value))} />
+          </label>
+          <div className="row">
+            <label>
+              type
+              <select
+                value={selected.type}
+                onChange={(e) => update((d) => (d.type = e.target.value as DialogDef['type']))}
+              >
+                <option value="multi_action">multi_action</option>
+                <option value="confirmation">confirmation</option>
+                <option value="notice">notice</option>
+              </select>
+            </label>
+            <label>
+              columns
+              <input
+                type="number"
+                min={1}
+                max={4}
+                value={selected.columns ?? 2}
+                onChange={(e) => update((d) => (d.columns = Number(e.target.value)))}
+              />
+            </label>
+            <label>
+              permission (optional)
+              <input
+                value={selected.permission ?? ''}
+                placeholder="dialogdeck.open"
+                onChange={(e) => update((d) => (d.permission = e.target.value || undefined))}
+              />
+            </label>
+          </div>
+          {errors.length > 0 && (
+            <ul className="errors">
+              {errors.map((e) => (
+                <li key={e}>{e}</li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section>
+          <h2>Body</h2>
+          {selected.body.map((element, i) => (
+            <div className="card" key={i}>
+              <div className="row">
+                <select
+                  value={element.type}
+                  onChange={(e) => update((d) => (d.body[i].type = e.target.value as 'text' | 'item'))}
+                >
+                  <option value="text">text</option>
+                  <option value="item">item</option>
+                </select>
+                {element.type === 'text' ? (
+                  <input
+                    className="grow"
+                    value={element.text ?? ''}
+                    placeholder="Body text (MiniMessage)"
+                    onChange={(e) => update((d) => (d.body[i].text = e.target.value))}
+                  />
+                ) : (
+                  <>
+                    <input
+                      className="grow"
+                      value={element.material ?? ''}
+                      placeholder="Material, e.g. COMPASS"
+                      onChange={(e) => update((d) => (d.body[i].material = e.target.value))}
+                    />
+                    <input
+                      type="number"
+                      min={1}
+                      max={64}
+                      value={element.amount ?? 1}
+                      onChange={(e) => update((d) => (d.body[i].amount = Number(e.target.value)))}
+                    />
+                  </>
+                )}
+                <button onClick={() => update((d) => d.body.splice(i, 1))}>Remove</button>
+              </div>
+            </div>
+          ))}
+          <button onClick={() => update((d) => d.body.push({ type: 'text', text: '' }))}>Add body element</button>
+        </section>
+
+        <section>
+          <h2>Inputs</h2>
+          {selected.inputs.map((input, i) => (
+            <InputEditor
+              key={i}
+              input={input}
+              onChange={(next) => update((d) => (d.inputs[i] = next))}
+              onRemove={() => update((d) => d.inputs.splice(i, 1))}
+            />
+          ))}
+          <button
+            onClick={() =>
+              update((d) =>
+                d.inputs.push({ key: `input_${d.inputs.length + 1}`, type: 'text', label: 'Label', width: 200 }),
+              )
+            }
+          >
+            Add input
+          </button>
+          <p className="hint">
+            Use values in action values with <code>{'{input:key}'}</code>.
+          </p>
+        </section>
+
+        <section>
+          <h2>Buttons</h2>
+          {selected.buttons.map((button, i) => (
+            <ButtonEditor
+              key={i}
+              button={button}
+              onChange={(next) => update((d) => (d.buttons[i] = next))}
+              onRemove={() => update((d) => d.buttons.splice(i, 1))}
+            />
+          ))}
+          <button
+            onClick={() => update((d) => d.buttons.push({ label: 'Button', actions: [{ type: 'close' }] }))}
+          >
+            Add button
+          </button>
+          <h3>Exit button</h3>
+          {selected.exitButton ? (
+            <ButtonEditor
+              button={selected.exitButton}
+              onChange={(next) => update((d) => (d.exitButton = next))}
+              onRemove={() => update((d) => (d.exitButton = undefined))}
+            />
+          ) : (
+            <button
+              onClick={() => update((d) => (d.exitButton = { label: 'Close', actions: [{ type: 'close' }] }))}
+            >
+              Add exit button
+            </button>
+          )}
+        </section>
+      </main>
+
+      <aside className="preview-pane">
+        <h2>Preview</h2>
+        <Preview def={selected} />
+        <p className="hint">Approximate. The game client lays dialogs out itself.</p>
+        <details>
+          <summary>JSON</summary>
+          <pre>{JSON.stringify(cleanDialog(selected), null, 2)}</pre>
+        </details>
+      </aside>
+    </div>
+  );
+}
+
+function InputEditor({
+  input,
+  onChange,
+  onRemove,
+}: {
+  input: DialogInput;
+  onChange: (next: DialogInput) => void;
+  onRemove: () => void;
+}) {
+  const set = (patch: Partial<DialogInput>) => onChange({ ...input, ...patch });
+  return (
+    <div className="card">
+      <div className="row">
+        <input value={input.key} placeholder="key" onChange={(e) => set({ key: e.target.value })} />
+        <select value={input.type} onChange={(e) => set({ type: e.target.value as InputType })}>
+          <option value="text">text</option>
+          <option value="bool">bool</option>
+          <option value="single_option">single_option</option>
+          <option value="number_range">number_range</option>
+        </select>
+        <input className="grow" value={input.label} placeholder="Label" onChange={(e) => set({ label: e.target.value })} />
+        <button onClick={onRemove}>Remove</button>
+      </div>
+      {input.type === 'text' && (
+        <div className="row">
+          <label>
+            initial
+            <input value={input.initial ?? ''} onChange={(e) => set({ initial: e.target.value || undefined })} />
+          </label>
+          <label>
+            max length
+            <input
+              type="number"
+              value={input.maxLength ?? ''}
+              onChange={(e) => set({ maxLength: e.target.value ? Number(e.target.value) : undefined })}
+            />
+          </label>
+        </div>
+      )}
+      {input.type === 'bool' && (
+        <label className="row">
+          <input
+            type="checkbox"
+            checked={input.initialBool ?? false}
+            onChange={(e) => set({ initialBool: e.target.checked })}
+          />
+          starts checked
+        </label>
+      )}
+      {input.type === 'single_option' && (
+        <label>
+          options, one per line as id=Label
+          <textarea
+            rows={3}
+            value={(input.options ?? []).map((o) => `${o.id}=${o.label ?? o.id}`).join('\n')}
+            onChange={(e) =>
+              set({
+                options: e.target.value
+                  .split('\n')
+                  .filter((line) => line.trim())
+                  .map((line, idx) => {
+                    const [id, ...rest] = line.split('=');
+                    return { id: id.trim(), label: rest.join('=').trim() || id.trim(), initial: idx === 0 };
+                  }),
+              })
+            }
+          />
+        </label>
+      )}
+      {input.type === 'number_range' && (
+        <div className="row">
+          {(['min', 'max', 'initialNumber', 'step'] as const).map((field) => (
+            <label key={field}>
+              {field}
+              <input
+                type="number"
+                value={input[field] ?? ''}
+                onChange={(e) => set({ [field]: e.target.value ? Number(e.target.value) : undefined })}
+              />
+            </label>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ButtonEditor({
+  button,
+  onChange,
+  onRemove,
+}: {
+  button: DialogButton;
+  onChange: (next: DialogButton) => void;
+  onRemove: () => void;
+}) {
+  const set = (patch: Partial<DialogButton>) => onChange({ ...button, ...patch });
+  return (
+    <div className="card">
+      <div className="row">
+        <input className="grow" value={button.label} placeholder="Label" onChange={(e) => set({ label: e.target.value })} />
+        <input
+          value={button.tooltip ?? ''}
+          placeholder="Tooltip (optional)"
+          onChange={(e) => set({ tooltip: e.target.value || undefined })}
+        />
+        <button onClick={onRemove}>Remove</button>
+      </div>
+      {button.actions.map((action, i) => (
+        <div className="row" key={i}>
+          <select
+            value={action.type}
+            onChange={(e) => {
+              const actions = [...button.actions];
+              actions[i] = { ...action, type: e.target.value as ActionType };
+              set({ actions });
+            }}
+          >
+            {ACTION_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+          {action.type !== 'close' && (
+            <input
+              className="grow"
+              value={action.value ?? ''}
+              placeholder={actionPlaceholder(action.type)}
+              onChange={(e) => {
+                const actions = [...button.actions];
+                actions[i] = { ...action, value: e.target.value };
+                set({ actions });
+              }}
+            />
+          )}
+          <button
+            onClick={() => set({ actions: button.actions.filter((_, idx) => idx !== i) })}
+          >
+            ✕
+          </button>
+        </div>
+      ))}
+      <button onClick={() => set({ actions: [...button.actions, { type: 'message', value: '' }] })}>
+        Add action
+      </button>
+    </div>
+  );
+}
+
+function actionPlaceholder(type: ActionType): string {
+  switch (type) {
+    case 'open_dialog':
+      return 'dialog id';
+    case 'player_command':
+    case 'console_command':
+    case 'suggest_command':
+      return 'command, no leading slash';
+    case 'open_url':
+      return 'https://example.com';
+    case 'sound':
+      return 'minecraft:ui.button.click';
+    default:
+      return 'value';
+  }
+}
+
+function Preview({ def }: { def: DialogDef }) {
+  const columns = def.type === 'multi_action' ? def.columns ?? 2 : def.buttons.length || 1;
+  return (
+    <div className="mc-dialog">
+      <div className="mc-title">{renderMiniMessage(def.title)}</div>
+      {def.body.map((element, i) =>
+        element.type === 'item' ? (
+          <div className="mc-item" key={i} title={element.material}>
+            {element.material ?? '?'}
+            {(element.amount ?? 1) > 1 ? ` ×${element.amount}` : ''}
+          </div>
+        ) : (
+          <p className="mc-body" key={i}>
+            {renderMiniMessage(element.text ?? '')}
+          </p>
+        ),
+      )}
+      {def.inputs.map((input) => (
+        <div className="mc-input" key={input.key}>
+          <span>{renderMiniMessage(input.label)}</span>
+          {input.type === 'text' && <input disabled value={input.initial ?? ''} placeholder={input.label} />}
+          {input.type === 'bool' && <input type="checkbox" disabled checked={input.initialBool ?? false} />}
+          {input.type === 'single_option' && (
+            <button className="mc-button" disabled>
+              {input.options?.find((o) => o.initial)?.label ?? input.options?.[0]?.label ?? 'Choose'}
+            </button>
+          )}
+          {input.type === 'number_range' && (
+            <input
+              type="range"
+              disabled
+              min={input.min ?? 0}
+              max={input.max ?? 100}
+              value={input.initialNumber ?? input.min ?? 0}
+            />
+          )}
+        </div>
+      ))}
+      <div className="mc-buttons" style={{ gridTemplateColumns: `repeat(${Math.max(columns, 1)}, 1fr)` }}>
+        {def.buttons.map((button, i) => (
+          <button className="mc-button" key={i} title={button.tooltip}>
+            {renderMiniMessage(button.label)}
+          </button>
+        ))}
+      </div>
+      {def.exitButton && def.type === 'multi_action' && (
+        <button className="mc-button mc-exit">{renderMiniMessage(def.exitButton.label)}</button>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,22 @@
+name: DialogDeck
+version: 0.1.0-SNAPSHOT
+main: me.lmnts.dialogdeck.DialogDeckPlugin
+api-version: '26.3'
+description: Free custom GUIs using Minecraft native dialogs, with a web editor that syncs to your server.
+author: LMNTS
+website: https://lmnts.me
+commands:
+  dialogdeck:
+    description: Open and manage DialogDeck dialogs.
+    usage: /dialogdeck <open|list|reload|editor> [args]
+    aliases: [ddeck]
+permissions:
+  dialogdeck.open:
+    description: Open dialogs for yourself.
+    default: true
+  dialogdeck.open.others:
+    description: Open dialogs for other players.
+    default: op
+  dialogdeck.admin:
+    description: Reload dialogs and manage editor sessions.
+    default: op
