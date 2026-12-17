@@ -125,6 +125,7 @@ label {
   color: #9aa3ad;
   margin-bottom: 10px;
   flex: 1;
+  min-width: 0;
 }
 
 .row {
@@ -132,6 +133,17 @@ label {
   gap: 8px;
   align-items: end;
   margin-bottom: 8px;
+}
+
+/* Fields in a row share the space. Without this, width: 100% on inputs
+   lets the last field take the whole row and squeezes siblings (the
+   button label field) down to an unreadable sliver. */
+.row > input:not([type='checkbox']):not([type='range']),
+.row > select,
+.row > textarea {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
 }
 
 .row.wrap {
@@ -145,7 +157,8 @@ label {
 }
 
 .grow {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .card {
