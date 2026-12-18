@@ -94,6 +94,7 @@ export const TEMPLATES: DialogDef[] = [
     type: 'inventory',
     rows: 3,
     filler: 'GRAY_STAINED_GLASS_PANE',
+    background: { asset: 'example_hub' },
     body: [],
     inputs: [],
     buttons: [],

@@ -680,6 +680,101 @@ function MenuEditor({
         <button onClick={fillBorder}>Fill border</button>
       </div>
       <p className="hint">Fill border replaces items on the edge slots with plain panes. Click a slot to edit it.</p>
+      <h3>Background image (resource pack)</h3>
+      {def.background ? (
+        <div className="card">
+          <div className="row">
+            <label>
+              asset name
+              <input
+                value={def.background.asset}
+                placeholder="e.g. example_hub"
+                onChange={(e) =>
+                  update((d) => {
+                    if (d.background) d.background.asset = e.target.value;
+                  })
+                }
+              />
+            </label>
+            <button onClick={() => update((d) => (d.background = undefined))}>
+              Remove background
+            </button>
+          </div>
+          <div className="row">
+            <label>
+              offset X (default -8)
+              <input
+                type="number"
+                min={-256}
+                max={256}
+                value={def.background.offsetX ?? ''}
+                placeholder="-8"
+                onChange={(e) =>
+                  update((d) => {
+                    if (d.background)
+                      d.background.offsetX = e.target.value ? Number(e.target.value) : undefined;
+                  })
+                }
+              />
+            </label>
+            <label>
+              offset Y (default 0, positive moves down)
+              <input
+                type="number"
+                min={-128}
+                max={256}
+                value={def.background.offsetY ?? ''}
+                placeholder="0"
+                onChange={(e) =>
+                  update((d) => {
+                    if (d.background)
+                      d.background.offsetY = e.target.value ? Number(e.target.value) : undefined;
+                  })
+                }
+              />
+            </label>
+            <label>
+              height (default: PNG height)
+              <input
+                type="number"
+                min={1}
+                max={512}
+                value={def.background.height ?? ''}
+                placeholder="auto"
+                onChange={(e) =>
+                  update((d) => {
+                    if (d.background)
+                      d.background.height = e.target.value ? Number(e.target.value) : undefined;
+                  })
+                }
+              />
+            </label>
+            <label className="row">
+              <input
+                type="checkbox"
+                checked={def.background.showTitle ?? true}
+                onChange={(e) =>
+                  update((d) => {
+                    if (d.background)
+                      d.background.showTitle = e.target.checked ? undefined : false;
+                  })
+                }
+              />
+              show text title
+            </label>
+          </div>
+          <p className="hint">
+            The PNG lives on the server at plugins/DialogDeck/assets/{def.background.asset || '<asset>'}.png
+            and does not sync with the editor. After adding or changing it, run
+            /dialogdeck pack build on the server, host pack.zip, and set pack-url in
+            config.yml. A full chest image is 176 wide and {114 + 18 * rows} tall for {rows} rows.
+          </p>
+        </div>
+      ) : (
+        <button onClick={() => update((d) => (d.background = { asset: 'example_hub' }))}>
+          Add background image
+        </button>
+      )}
       <div className="menu-grid" style={{ gridTemplateRows: `repeat(${rows}, 1fr)` }}>
         {Array.from({ length: rows * 9 }, (_, slot) => {
           const item = itemAt(slot);
@@ -869,7 +964,14 @@ function MenuPreview({ def }: { def: DialogDef }) {
   const itemAt = (slot: number) => (def.slots ?? []).find((item) => item.slot === slot);
   return (
     <div className="mc-chest">
-      <div className="mc-chest-title">{renderMiniMessage(def.title)}</div>
+      {def.background && (
+        <div className="mc-chest-background">
+          background: {def.background.asset}.png (drawn in game from the resource pack)
+        </div>
+      )}
+      <div className="mc-chest-title">
+        {def.background && def.background.showTitle === false ? '' : renderMiniMessage(def.title)}
+      </div>
       <div className="mc-chest-grid">
         {Array.from({ length: rows * 9 }, (_, slot) => {
           const item = itemAt(slot);

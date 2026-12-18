@@ -8,7 +8,7 @@ website: https://lmnts.me
 commands:
   dialogdeck:
     description: Open and manage DialogDeck dialogs and menus.
-    usage: /dialogdeck <open|list|reload|editor> [args]
+    usage: /dialogdeck <open|list|reload|editor|pack> [args]
     aliases: [ddeck]
 permissions:
   dialogdeck.open:
@@ -18,5 +18,5 @@ permissions:
     description: Open dialogs for other players.
     default: op
   dialogdeck.admin:
-    description: Reload dialogs and manage editor sessions.
+    description: Reload dialogs, manage editor sessions and the resource pack.
     default: op

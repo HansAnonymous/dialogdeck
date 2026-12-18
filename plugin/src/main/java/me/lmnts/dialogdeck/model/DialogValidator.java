@@ -15,6 +15,8 @@ import java.util.regex.Pattern;
 public final class DialogValidator {
     private static final Pattern ID = Pattern.compile("[a-z0-9][a-z0-9/_-]*");
     private static final Pattern INPUT_KEY = Pattern.compile("[A-Za-z0-9_]+");
+    /** Asset names become file names, so no slashes or dots, ever. */
+    public static final Pattern ASSET_NAME = Pattern.compile("[a-z0-9][a-z0-9_-]*");
     private static final Set<String> TYPES = Set.of("notice", "confirmation", "multi_action", "inventory");
     private static final Set<String> AFTER_ACTIONS = Set.of("close", "none", "wait_for_response");
     private static final Set<String> BODY_TYPES = Set.of("text", "item");
@@ -216,6 +218,40 @@ public final class DialogValidator {
             validateActions("slot " + slot, item.actions(), errors);
             validateActions("slot " + slot + " right click", item.rightActions(), errors);
             validateActions("slot " + slot + " shift click", item.shiftActions(), errors);
+        }
+        validateBackground(def, errors);
+    }
+
+    private static void validateBackground(DialogDef def, List<String> errors) {
+        DialogDef.Background background = def.background();
+        if (background == null) {
+            return;
+        }
+        if (!def.isMenu()) {
+            errors.add("background only applies to inventory menus");
+        }
+        if (background.asset() == null || !ASSET_NAME.matcher(background.asset()).matches()) {
+            errors.add("background asset must be lowercase letters, digits, - or _, "
+                    + "starting with a letter or digit, got '" + background.asset() + "'");
+        }
+        if (background.offsetX() != null
+                && (background.offsetX() < -256 || background.offsetX() > 256)) {
+            errors.add("background offsetX must be between -256 and 256");
+        }
+        if (background.offsetY() != null
+                && (background.offsetY() < -128 || background.offsetY() > 256)) {
+            errors.add("background offsetY must be between -128 and 256");
+        }
+        if (background.height() != null) {
+            if (background.height() < 1 || background.height() > 512) {
+                errors.add("background height must be between 1 and 512");
+            } else if (background.height() < background.ascent()) {
+                // The client rejects a bitmap provider whose ascent is
+                // greater than its height.
+                errors.add("background height " + background.height()
+                        + " is less than its ascent " + background.ascent()
+                        + "; raise height or offsetY");
+            }
         }
     }
 }

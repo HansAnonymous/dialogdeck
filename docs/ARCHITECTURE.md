@@ -15,7 +15,8 @@ server. Free and open source, editor and relay included.
 
 - Loads dialog definitions from `plugins/DialogDeck/dialogs/*.json`.
 - Renders native dialogs with Paper's dialog API and chest inventory menus
-  with the Bukkit inventory API. No resource pack, no client mod.
+  with the Bukkit inventory API. No client mod. A resource pack is optional
+  and only needed for drawn menu backgrounds (slice 6a).
 - One collection, two kinds: a menu is a definition with
   `"type": "inventory"` in the same folder, editor list, and sync payload.
   The generic `open` action resolves either kind, so dialogs and menus open
@@ -102,8 +103,16 @@ with their own arguments.
 4. Preview on me, version history with diffs, shareable templates.
 5. Inventory menus: chest GUIs in the same collection, grid editor, sync
    included. Done.
-6. Later, maybe: per-dialog custom commands, PlaceholderAPI, Folia check,
-   Bedrock form fallback through Floodgate, drawn resource pack screens,
-   item sprites in the grid editor.
-
-Out of scope: freeform resource pack GUIs.
+6. Resource pack, our own generation (no ItemsAdder/Nexo/Oraxen exports):
+   6a drawn menu backgrounds, done. The plugin builds a deterministic
+   pack.zip from PNGs in plugins/DialogDeck/assets/ (font dialogdeck:gui,
+   bitmap glyph per asset variant, space provider for negative shifts,
+   pack format 97.1 for Minecraft 26.3), the admin hosts the zip anywhere
+   and sets pack-url/pack-sha1, players get it on join. Backgrounds render
+   as a glyph in the inventory title with the text title shifted back to
+   its usual place; without a configured pack menus fall back to the plain
+   title. Assets do not sync through the editor yet. Next: 6b editor asset
+   library with drag positioning, 6c custom item textures.
+7. Later, maybe: per-dialog custom commands, PlaceholderAPI, Folia check,
+   Bedrock form fallback through Floodgate, item sprites in the grid
+   editor, preview on me and history (slice 4).

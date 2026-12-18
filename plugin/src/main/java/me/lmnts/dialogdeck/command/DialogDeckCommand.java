@@ -35,6 +35,7 @@ public final class DialogDeckCommand implements CommandExecutor, TabCompleter {
             case "editor" -> editor(sender);
             case "apply" -> apply(sender, args);
             case "discard" -> discard(sender, args);
+            case "pack" -> pack(sender, args);
             default -> usage(sender);
         }
         return true;
@@ -124,9 +125,79 @@ public final class DialogDeckCommand implements CommandExecutor, TabCompleter {
         plugin.sessions().discard(sender, args.length >= 2 ? args[1] : null);
     }
 
+    private void pack(CommandSender sender, String[] args) {
+        if (!sender.hasPermission("dialogdeck.admin")) {
+            sender.sendMessage(Component.text("You need dialogdeck.admin to manage the pack.",
+                    NamedTextColor.RED));
+            return;
+        }
+        String sub = args.length >= 2 ? args[1].toLowerCase() : "";
+        switch (sub) {
+            case "build" -> packBuild(sender);
+            case "send" -> packSend(sender, args);
+            case "info" -> packInfo(sender);
+            default -> sender.sendMessage(Component.text(
+                    "Usage: /dialogdeck pack <build|send [player]|info>", NamedTextColor.YELLOW));
+        }
+    }
+
+    private void packBuild(CommandSender sender) {
+        try {
+            var result = plugin.pack().build();
+            sender.sendMessage(Component.text("Built " + plugin.pack().packFile()
+                    + " from " + result.assetCount() + " asset(s), "
+                    + result.glyphCount() + " glyph(s).", NamedTextColor.GREEN));
+            sender.sendMessage(Component.text("SHA-1: " + result.sha1(), NamedTextColor.GREEN));
+            sender.sendMessage(Component.text("Host pack.zip at a static HTTPS URL, set "
+                    + "pack-url and pack-sha1 in config.yml, then /dialogdeck reload and "
+                    + "/dialogdeck pack send.", NamedTextColor.GRAY));
+        } catch (java.io.IOException e) {
+            sender.sendMessage(Component.text("Pack build failed: " + e.getMessage(),
+                    NamedTextColor.RED));
+        }
+    }
+
+    private void packSend(CommandSender sender, String[] args) {
+        Player target;
+        if (args.length >= 3) {
+            target = Bukkit.getPlayerExact(args[2]);
+            if (target == null) {
+                sender.sendMessage(Component.text("Player not online: " + args[2],
+                        NamedTextColor.RED));
+                return;
+            }
+        } else if (sender instanceof Player player) {
+            target = player;
+        } else {
+            sender.sendMessage(Component.text("Console needs a player: "
+                    + "/dialogdeck pack send <player>", NamedTextColor.YELLOW));
+            return;
+        }
+        if (plugin.pack().send(target)) {
+            sender.sendMessage(Component.text("Sent resource pack to " + target.getName() + ".",
+                    NamedTextColor.GREEN));
+        } else {
+            sender.sendMessage(Component.text("No pack-url configured in config.yml; "
+                    + "nothing sent.", NamedTextColor.YELLOW));
+        }
+    }
+
+    private void packInfo(CommandSender sender) {
+        var pack = plugin.pack();
+        String sha1 = pack.builtSha1();
+        sender.sendMessage(Component.text("Assets: " + pack.assetCount() + " in "
+                + pack.assetsFolder(), NamedTextColor.GREEN));
+        sender.sendMessage(Component.text("Built pack: " + pack.packFile()
+                + (sha1 == null ? " (not built yet, run /dialogdeck pack build)"
+                        : " SHA-1 " + sha1), NamedTextColor.GREEN));
+        sender.sendMessage(Component.text("pack-url: "
+                + (pack.packConfigured() ? pack.packUrl() : "(not set, backgrounds disabled)"),
+                NamedTextColor.GREEN));
+    }
+
     private void usage(CommandSender sender) {
         sender.sendMessage(Component.text(
-                "DialogDeck: /dialogdeck open <id> [player] | list | reload | editor | apply | discard",
+                "DialogDeck: /dialogdeck open <id> [player] | list | reload | editor | apply | discard | pack",
                 NamedTextColor.GOLD));
     }
 
@@ -134,7 +205,7 @@ public final class DialogDeckCommand implements CommandExecutor, TabCompleter {
     public List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command,
                                       @NotNull String alias, @NotNull String[] args) {
         if (args.length == 1) {
-            return filter(List.of("open", "list", "reload", "editor", "apply", "discard"), args[0]);
+            return filter(List.of("open", "list", "reload", "editor", "apply", "discard", "pack"), args[0]);
         }
         if (args.length == 2 && (args[0].equalsIgnoreCase("apply")
                 || args[0].equalsIgnoreCase("discard"))) {
@@ -142,6 +213,13 @@ public final class DialogDeckCommand implements CommandExecutor, TabCompleter {
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("open")) {
             return filter(new ArrayList<>(plugin.store().all().keySet()), args[1]);
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("pack")) {
+            return filter(List.of("build", "send", "info"), args[1]);
+        }
+        if (args.length == 3 && args[0].equalsIgnoreCase("pack")
+                && args[1].equalsIgnoreCase("send")) {
+            return null; // default player name completion
         }
         if (args.length == 3 && args[0].equalsIgnoreCase("open")) {
             return null; // default player name completion

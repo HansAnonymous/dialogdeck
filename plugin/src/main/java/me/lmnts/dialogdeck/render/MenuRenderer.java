@@ -33,10 +33,13 @@ import java.util.function.BiConsumer;
 public final class MenuRenderer implements Listener {
     private final Plugin plugin;
     private final ActionRunner actions;
+    private final java.util.function.BiFunction<Player, DialogDef, Component> title;
 
-    public MenuRenderer(Plugin plugin, BiConsumer<Player, String> open) {
+    public MenuRenderer(Plugin plugin, BiConsumer<Player, String> open,
+                        java.util.function.BiFunction<Player, DialogDef, Component> title) {
         this.plugin = plugin;
         this.actions = new ActionRunner(plugin, open);
+        this.title = title;
     }
 
     /** Marks an inventory as a DialogDeck menu and remembers its items. */
@@ -61,7 +64,7 @@ public final class MenuRenderer implements Listener {
         int size = def.rowsOrDefault() * 9;
         MenuHolder holder = new MenuHolder(def.id(), player.getUniqueId());
         Inventory inventory = Bukkit.createInventory(holder, size,
-                ActionRunner.text(def.title(), player));
+                title.apply(player, def));
         holder.inventory = inventory;
 
         if (def.filler() != null && !def.filler().isBlank()) {

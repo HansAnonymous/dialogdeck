@@ -20,7 +20,7 @@ class DialogDefTest {
 
     private DialogDef def(String type, List<DialogDef.Button> buttons) {
         return new DialogDef("test", "Title", null, type, null, null, null, null,
-                List.of(), List.of(), buttons, null, null, null, List.of());
+                List.of(), List.of(), buttons, null, null, null, List.of(), null);
     }
 
     private DialogDef.Button button(String label, DialogDef.Action... actions) {
@@ -58,7 +58,7 @@ class DialogDefTest {
         DialogDef.Input range = new DialogDef.Input("name", "number_range", "Volume", null, null,
                 null, null, 500.0, null, null, null, List.of(), 0.0, 100.0, null, null);
         DialogDef def = new DialogDef("test", "Title", null, "multi_action", null, null, null, null,
-                List.of(), List.of(text, range), List.of(button("Ok")), null, null, null, List.of());
+                List.of(), List.of(text, range), List.of(button("Ok")), null, null, null, List.of(), null);
         List<String> errors = DialogValidator.validate(def);
         assertTrue(errors.stream().anyMatch(e -> e.contains("duplicate input key")));
         assertTrue(errors.stream().anyMatch(e -> e.contains("outside min..max")));
@@ -103,7 +103,7 @@ class DialogDefTest {
 
     private DialogDef menu(Integer rows, String filler, List<DialogDef.SlotItem> slots) {
         return new DialogDef("menu", "Menu", null, "inventory", null, null, null, null,
-                List.of(), List.of(), List.of(), null, rows, filler, slots);
+                List.of(), List.of(), List.of(), null, rows, filler, slots, null);
     }
 
     private DialogDef.SlotItem slot(int slot, String material, DialogDef.Action... actions) {
@@ -144,6 +144,34 @@ class DialogDefTest {
         assertTrue(errors.stream().anyMatch(e -> e.contains("slot 99 is outside")), errors.toString());
         assertTrue(errors.stream().anyMatch(e -> e.contains("unknown material 'ALSO_NOT_A_MATERIAL'")), errors.toString());
         assertTrue(errors.stream().anyMatch(e -> e.contains("amount must be between 1 and 64")), errors.toString());
+    }
+
+    @Test
+    void backgroundValidation() {
+        DialogDef good = new DialogDef("menu", "Menu", null, "inventory", null, null, null, null,
+                List.of(), List.of(), List.of(), null, 3, null, List.of(),
+                new DialogDef.Background("example_hub", -8, 0, 168, null));
+        assertEquals(List.of(), DialogValidator.validate(good));
+
+        DialogDef bad = new DialogDef("menu", "Menu", null, "inventory", null, null, null, null,
+                List.of(), List.of(), List.of(), null, 3, null, List.of(),
+                new DialogDef.Background("../secret", -999, 999, 4, null));
+        List<String> errors = DialogValidator.validate(bad);
+        assertTrue(errors.stream().anyMatch(e -> e.contains("background asset")), errors.toString());
+        assertTrue(errors.stream().anyMatch(e -> e.contains("offsetX")), errors.toString());
+        assertTrue(errors.stream().anyMatch(e -> e.contains("offsetY")), errors.toString());
+
+        DialogDef shortHeight = new DialogDef("menu", "Menu", null, "inventory", null, null, null,
+                null, List.of(), List.of(), List.of(), null, 3, null, List.of(),
+                new DialogDef.Background("hub", null, 0, 4, null));
+        assertTrue(DialogValidator.validate(shortHeight).stream()
+                .anyMatch(e -> e.contains("less than its ascent")));
+
+        DialogDef onDialog = new DialogDef("welcome", "Hi", null, "notice", null, null, null,
+                null, List.of(), List.of(), List.of(button("Ok")), null, null, null, List.of(),
+                new DialogDef.Background("hub", null, null, null, null));
+        assertTrue(DialogValidator.validate(onDialog).stream()
+                .anyMatch(e -> e.contains("background only applies")));
     }
 
     @Test

@@ -71,11 +71,11 @@ public final class ActionRunner {
         }
     }
 
-    static Component text(String miniMessage) {
+    public static Component text(String miniMessage) {
         return MINI.deserialize(miniMessage == null ? "" : miniMessage);
     }
 
-    static Component text(String miniMessage, Player player) {
+    public static Component text(String miniMessage, Player player) {
         String substituted = Placeholders.substitute(miniMessage, player.getName(),
                 player.getUniqueId(), Map.of());
         return MINI.deserialize(substituted);

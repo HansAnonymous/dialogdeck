@@ -51,6 +51,7 @@ fields use MiniMessage formatting, for example `<gold>Warps</gold>`.
 - `rows`: menu rows for `inventory`, 1 to 6, default 3.
 - `filler`: optional Bukkit material that fills empty menu slots.
 - `slots`: menu items for `inventory`.
+- `background`: optional drawn background for `inventory`, see below.
 
 ## Body elements
 
@@ -138,3 +139,60 @@ Slot fields:
 click and drag while a menu is open is cancelled, so items can never be
 taken or duplicated. Filler slots and items with no actions do nothing when
 clicked.
+
+## Menu backgrounds (resource pack)
+
+A menu can carry a drawn background image, the way big servers skin their
+chest menus. The image is a PNG on the server, not part of the JSON:
+
+```json
+"background": { "asset": "example_hub" }
+```
+
+- `asset` (required): name of `plugins/DialogDeck/assets/<asset>.png`.
+  Lowercase letters, digits, `-`, `_`. The plugin ships `example_hub.png`
+  for the example menu.
+- `offsetX`: horizontal shift in GUI pixels, default `-8`, which puts a
+  full width image on the chest's left edge (titles start 8px in).
+- `offsetY`: vertical shift, default `0`. Positive moves the image down.
+- `height`: drawn height in GUI pixels, default the PNG's own height. The
+  width scales with it.
+- `showTitle`: default true. Set false when the art already carries its
+  own title text.
+
+Draw at GUI pixel scale: a chest is 176 wide and `114 + 18 * rows` tall
+(168 for 3 rows, 222 for 6). Slots start 7px from the left and 17px from
+the top, each 18px. Paint the whole rectangle, including the player
+inventory area below the menu slots, or leave parts transparent to let
+the vanilla chest show through.
+
+### How it reaches players
+
+DialogDeck generates its own resource pack; there is no ItemsAdder, Nexo,
+or Oraxen involved, and no export step.
+
+1. Put PNGs in `plugins/DialogDeck/assets/`.
+2. Reference them from menus (editor or JSON) and reload.
+3. Run `/dialogdeck pack build`. It writes `plugins/DialogDeck/pack.zip`
+   plus a `pack.zip.sha1` sidecar and prints the SHA-1. The zip is
+   deterministic, so the hash only changes when assets or backgrounds do.
+4. Host `pack.zip` at any static HTTPS URL players can download: a web
+   server, object storage, a GitHub release asset, anywhere.
+5. Set `pack-url` and `pack-sha1` in `config.yml`, run
+   `/dialogdeck reload`, then `/dialogdeck pack send` to push it to
+   yourself. Players also get it on join. `pack-required: true` kicks
+   players who decline; `pack-prompt` sets the prompt text (MiniMessage).
+
+Rebuild and re-host the pack after adding an asset or changing a
+background `height` or `offsetY`, since glyphs are baked into the pack.
+Changing only `offsetX` or `showTitle` needs no rebuild. Assets do not
+travel through editor sync in this slice; the background fields do, the
+PNG files are placed on the server by hand.
+
+Without `pack-url`, or if the asset file is missing, menus open with
+their plain title. A missing asset logs one console warning. Players who
+decline the pack see placeholder boxes in the title of background menus,
+which is what `pack-required` is for once you trust the setup.
+
+`/dialogdeck pack info` shows the asset count, built pack hash, and the
+configured URL. All pack commands need `dialogdeck.admin`.

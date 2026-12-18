@@ -21,7 +21,8 @@ public record DialogDef(
         Button exitButton,
         Integer rows,
         String filler,
-        List<SlotItem> slots
+        List<SlotItem> slots,
+        Background background
 ) {
     public DialogDef {
         type = type == null || type.isBlank() ? "multi_action" : type;
@@ -146,6 +147,42 @@ public record DialogDef(
 
         public boolean glowOrDefault() {
             return glow != null && glow;
+        }
+    }
+
+    /**
+     * Drawn menu background from the generated resource pack. The asset is a
+     * PNG in plugins/DialogDeck/assets/&lt;asset&gt;.png, drawn as a font glyph
+     * in the inventory title. Defaults place a full chest sized image
+     * (176 wide, 114 + 18 * rows tall) exactly over the chest: the title
+     * starts 8px from the left edge, so offsetX -8 moves the glyph onto the
+     * left edge, and ascent 13 puts its top on the top edge. offsetY moves
+     * the image down (positive) or up. height is the drawn height in GUI
+     * pixels; absent means the PNG's own height. showTitle false hides the
+     * text title for art that already carries its own.
+     */
+    public record Background(
+            String asset,
+            Integer offsetX,
+            Integer offsetY,
+            Integer height,
+            Boolean showTitle
+    ) {
+        public int offsetXOrDefault() {
+            return offsetX == null ? -8 : offsetX;
+        }
+
+        public int offsetYOrDefault() {
+            return offsetY == null ? 0 : offsetY;
+        }
+
+        public boolean showTitleOrDefault() {
+            return showTitle == null || showTitle;
+        }
+
+        /** Bitmap provider ascent: 13 aligns the top with the chest top. */
+        public int ascent() {
+            return 13 - offsetYOrDefault();
         }
     }
 }

@@ -13,3 +13,18 @@ session-ttl-minutes: 30
 
 # How often the plugin checks the relay for saved edits, in seconds.
 poll-seconds: 5
+
+# Resource pack for drawn menu backgrounds. Menus with a "background" asset
+# need players to have the pack DialogDeck generates from
+# plugins/DialogDeck/assets/*.png. Run /dialogdeck pack build, host the
+# resulting pack.zip at any static HTTPS URL (a web server, object storage,
+# a GitHub release, anywhere players can download it), then set pack-url
+# here and pack-sha1 to the hash the build printed. Players get the pack on
+# join; /dialogdeck pack send resends it. Leave pack-url empty to disable
+# backgrounds entirely (menus then show their plain title).
+pack-url: ""
+pack-sha1: ""
+# Kick players who decline the pack. Only turn this on once the pack works.
+pack-required: false
+# Optional MiniMessage prompt shown with the pack request.
+pack-prompt: ""

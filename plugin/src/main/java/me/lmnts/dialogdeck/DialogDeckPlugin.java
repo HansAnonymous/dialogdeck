@@ -2,6 +2,7 @@ package me.lmnts.dialogdeck;
 
 import me.lmnts.dialogdeck.command.DialogDeckCommand;
 import me.lmnts.dialogdeck.model.DialogDef;
+import me.lmnts.dialogdeck.pack.PackService;
 import me.lmnts.dialogdeck.render.DialogRenderer;
 import me.lmnts.dialogdeck.render.MenuRenderer;
 import me.lmnts.dialogdeck.sync.EditorSessionManager;
@@ -21,15 +22,19 @@ public final class DialogDeckPlugin extends JavaPlugin {
     private final DialogStore store = new DialogStore();
     private DialogRenderer renderer;
     private MenuRenderer menus;
+    private PackService pack;
     private EditorSessionManager sessions;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
         sessions = new EditorSessionManager(this);
+        pack = new PackService(this);
         renderer = new DialogRenderer(this, (player, id) -> open(player, id));
-        menus = new MenuRenderer(this, (player, id) -> open(player, id));
+        menus = new MenuRenderer(this, (player, id) -> open(player, id),
+                (player, def) -> pack.title(player, def));
         getServer().getPluginManager().registerEvents(menus, this);
+        getServer().getPluginManager().registerEvents(pack, this);
         saveExamples();
         DialogStore.LoadResult result = reloadDialogs();
         getLogger().info("Loaded " + result.loaded() + " dialog(s).");
@@ -56,14 +61,24 @@ public final class DialogDeckPlugin extends JavaPlugin {
         return sessions;
     }
 
+    public PackService pack() {
+        return pack;
+    }
+
     public Path dialogsFolder() {
         return getDataFolder().toPath().resolve("dialogs");
     }
 
     public DialogStore.LoadResult reloadDialogs() {
+        reloadConfig();
         DialogStore.LoadResult result = store.load(dialogsFolder());
         for (String error : result.errors()) {
             getLogger().warning(error);
+        }
+        if (pack != null) {
+            for (String warning : pack.refresh()) {
+                getLogger().warning("Pack: " + warning);
+            }
         }
         return result;
     }
@@ -108,6 +123,28 @@ public final class DialogDeckPlugin extends JavaPlugin {
             }
         } catch (IOException e) {
             getLogger().warning("Could not create example dialogs: " + e.getMessage());
+        }
+        saveExampleAsset();
+    }
+
+    /**
+     * The example menu background ships in the jar as base64 text and is
+     * decoded into assets/ once, never overwriting an admin's own file.
+     */
+    private void saveExampleAsset() {
+        Path target = pack.assetsFolder().resolve("example_hub.png");
+        if (Files.exists(target)) {
+            return;
+        }
+        try (InputStream in = getResource("assets/example_hub.png.b64")) {
+            if (in == null) {
+                return;
+            }
+            String base64 = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            Files.createDirectories(target.getParent());
+            Files.write(target, java.util.Base64.getMimeDecoder().decode(base64));
+        } catch (IOException e) {
+            getLogger().warning("Could not create example background asset: " + e.getMessage());
         }
     }
 }

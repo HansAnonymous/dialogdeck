@@ -401,3 +401,14 @@ button.primary:disabled {
   color: #fff;
   text-shadow: 1px 1px 0 #3f3f3f;
 }
+
+.mc-chest-background {
+  background: repeating-linear-gradient(45deg, #232733, #232733 10px, #1b1e26 10px, #1b1e26 20px);
+  color: #c9a24b;
+  border: 1px dashed #c9a24b;
+  border-radius: 4px;
+  font-size: 11px;
+  padding: 6px 8px;
+  margin-bottom: 8px;
+  text-align: center;
+}

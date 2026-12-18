@@ -74,6 +74,14 @@ export interface MenuSlot {
   shiftActions?: DialogAction[];
 }
 
+export interface MenuBackground {
+  asset: string;
+  offsetX?: number;
+  offsetY?: number;
+  height?: number;
+  showTitle?: boolean;
+}
+
 export interface DialogDef {
   id: string;
   title: string;
@@ -90,6 +98,7 @@ export interface DialogDef {
   rows?: number;
   filler?: string;
   slots?: MenuSlot[];
+  background?: MenuBackground;
 }
 
 export const ACTION_TYPES: ActionType[] = [
@@ -145,6 +154,23 @@ export function validateDialog(def: DialogDef): string[] {
         }
       }
     }
+    const bg = def.background;
+    if (bg) {
+      if (!/^[a-z0-9][a-z0-9_-]*$/.test(bg.asset ?? '')) {
+        errors.push('background asset must be lowercase letters, digits, - or _');
+      }
+      if (bg.offsetX !== undefined && (bg.offsetX < -256 || bg.offsetX > 256)) {
+        errors.push('background offsetX must be between -256 and 256');
+      }
+      if (bg.offsetY !== undefined && (bg.offsetY < -128 || bg.offsetY > 256)) {
+        errors.push('background offsetY must be between -128 and 256');
+      }
+      if (bg.height !== undefined && (bg.height < 1 || bg.height > 512)) {
+        errors.push('background height must be between 1 and 512');
+      } else if (bg.height !== undefined && bg.height < 13 - (bg.offsetY ?? 0)) {
+        errors.push('background height is less than its ascent; raise height or offsetY');
+      }
+    }
   }
   const keys = new Set<string>();
   for (const input of def.inputs) {
@@ -177,7 +203,7 @@ export function validateDialog(def: DialogDef): string[] {
 
 /** Drop empty optional fields so exported JSON stays clean. */
 export function cleanDialog(def: DialogDef): DialogDef {
-  return JSON.parse(
+  const cleaned = JSON.parse(
     JSON.stringify(def, (key, value) => {
       if (value === '' || value === undefined) return undefined;
       if (Array.isArray(value) && value.length === 0) return undefined;
@@ -185,4 +211,6 @@ export function cleanDialog(def: DialogDef): DialogDef {
       return value;
     }),
   ) as DialogDef;
+  if (cleaned.background && !cleaned.background.asset) delete cleaned.background;
+  return cleaned;
 }
