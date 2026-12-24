@@ -46,7 +46,7 @@ class SyncTest {
     private DialogDef def(String id, String title, DialogDef.Action... actions) {
         return new DialogDef(id, title, null, "multi_action", null, null, null, null,
                 List.of(), List.of(),
-                List.of(new DialogDef.Button("Go", null, null, List.of(actions))), null, null, null, List.of(), null);
+                List.of(new DialogDef.Button("Go", null, null, List.of(actions))), null, null, null, List.of(), null, null, List.of());
     }
 
     @Test
@@ -82,9 +82,23 @@ class SyncTest {
                 List.of(new DialogDef.SlotItem(13, "DIAMOND", null, "Free", List.of(), null, null,
                         List.of(new DialogDef.Action("open", "welcome")),
                         List.of(new DialogDef.Action("console_command", "give {player} diamond")),
-                        List.of())), null);
+                        List.of())), null, null, List.of());
         DialogDiff.Result diff = DialogDiff.between(Map.of(), List.of(menu));
         assertEquals(List.of("menu"), diff.added());
         assertEquals(List.of("menu: give {player} diamond"), diff.newConsoleCommands());
+    }
+
+    @Test
+    void diffCallsOutConsoleCommandsInDrawnButtons() {
+        DialogDef drawn = new DialogDef("drawn", "Drawn", null, "drawn", 3, null, null, null,
+                List.of(), List.of(),
+                List.of(new DialogDef.Button("Free", null, null,
+                        List.of(new DialogDef.Action("console_command", "give {player} diamond")))),
+                null, null, null, List.of(), null,
+                new DialogDef.Canvas(256, 144, "drawn_example"),
+                List.of(new DialogDef.Element("text", null, 8, 8, null, null, "Hub")));
+        DialogDiff.Result diff = DialogDiff.between(Map.of(), List.of(drawn));
+        assertEquals(List.of("drawn"), diff.added());
+        assertEquals(List.of("drawn: give {player} diamond"), diff.newConsoleCommands());
     }
 }

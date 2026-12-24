@@ -13,6 +13,7 @@ export const TEMPLATES: DialogDef[] = [
     inputs: [],
     buttons: [
       { label: 'Menu', tooltip: 'Chest menu version', actions: [{ type: 'open', value: 'menu' }] },
+      { label: 'Drawn', tooltip: 'Picture screen version', actions: [{ type: 'open', value: 'drawn' }] },
       { label: 'Warps', tooltip: 'Go somewhere', actions: [{ type: 'open_dialog', value: 'warps' }] },
       { label: 'Rules', actions: [{ type: 'open_dialog', value: 'rules' }] },
       { label: 'Settings', actions: [{ type: 'open_dialog', value: 'settings' }] },
@@ -134,6 +135,27 @@ export const TEMPLATES: DialogDef[] = [
       },
       { slot: 22, material: 'BARRIER', name: '<red>Close</red>', actions: [{ type: 'close' }] },
     ],
+  },
+  {
+    id: 'drawn',
+    title: '<gold>Drawn hub</gold>',
+    type: 'drawn',
+    columns: 3,
+    canvas: { width: 256, height: 144, background: 'drawn_example' },
+    elements: [
+      { type: 'text', x: 12, y: 10, text: '<gold><bold>Server hub</bold></gold>' },
+      { type: 'text', x: 12, y: 48, text: '<gray>Welcome, <white>{player}</white>. This screen is a picture</gray>' },
+      { type: 'text', x: 12, y: 60, text: '<gray>drawn by the DialogDeck resource pack.</gray>' },
+      { type: 'image', asset: 'example_hub', x: 18, y: 86, width: 34, height: 34 },
+    ],
+    body: [],
+    inputs: [],
+    buttons: [
+      { label: 'Menu', tooltip: 'Chest menu', actions: [{ type: 'open', value: 'menu' }] },
+      { label: 'Warps', actions: [{ type: 'open', value: 'warps' }] },
+      { label: 'Rules', actions: [{ type: 'open', value: 'rules' }] },
+    ],
+    exitButton: { label: 'Close', actions: [{ type: 'close' }] },
   },
 ];
 

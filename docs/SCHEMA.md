@@ -38,8 +38,8 @@ fields use MiniMessage formatting, for example `<gold>Warps</gold>`.
 - `title` (required): MiniMessage.
 - `externalTitle`: label shown on buttons that open this dialog from a list.
 - `type`: `notice` (one button), `confirmation` (exactly two buttons),
-  `multi_action` (default, any number), or `inventory` (a chest menu, see
-  below).
+  `multi_action` (default, any number), `inventory` (a chest menu, see
+  below), or `drawn` (a picture screen on a native dialog, see below).
 - `columns`: button grid columns for `multi_action`, 1 to 4, default 2.
 - `canCloseWithEscape`: default true.
 - `afterAction`: `close`, `none`, or `wait_for_response`. Default `close`.
@@ -52,6 +52,8 @@ fields use MiniMessage formatting, for example `<gold>Warps</gold>`.
 - `filler`: optional Bukkit material that fills empty menu slots.
 - `slots`: menu items for `inventory`.
 - `background`: optional drawn background for `inventory`, see below.
+- `canvas`: drawn dialog canvas, see below.
+- `elements`: drawn dialog elements, see below.
 
 ## Body elements
 
@@ -196,3 +198,65 @@ which is what `pack-required` is for once you trust the setup.
 
 `/dialogdeck pack info` shows the asset count, built pack hash, and the
 configured URL. All pack commands need `dialogdeck.admin`.
+
+## Drawn dialogs (picture screens)
+
+A drawn dialog is a native dialog whose body is a picture: a background
+image and image elements composed from resource pack font glyphs, with
+native buttons in a grid under the picture. It is the same file, folder,
+editor list, and sync as everything else.
+
+```json
+{
+  "id": "drawn",
+  "title": "<gold>Drawn hub</gold>",
+  "type": "drawn",
+  "columns": 3,
+  "canvas": { "width": 256, "height": 144, "background": "drawn_example" },
+  "elements": [
+    { "type": "text", "x": 12, "y": 10, "text": "<gold><bold>Server hub</bold></gold>" },
+    { "type": "image", "asset": "example_hub", "x": 18, "y": 86, "width": 34, "height": 34 }
+  ],
+  "buttons": [
+    { "label": "Menu", "actions": [{ "type": "open", "value": "menu" }] },
+    { "label": "Warps", "actions": [{ "type": "open", "value": "warps" }] }
+  ],
+  "exitButton": { "label": "Close", "actions": [{ "type": "close" }] }
+}
+```
+
+- `canvas.width`: 64 to 512 GUI pixels. `canvas.height`: 32 to 512.
+- `canvas.background`: optional asset name, stretched over the whole
+  canvas. The plugin ships `drawn_example.png` (256x144) for the example.
+- `elements`: at most 64, painted in list order, later over earlier.
+  - image: `asset`, `x`, `y`, `width`, `height`. Must fit inside the
+    canvas. The PNG is drawn at exactly that size, whatever its own
+    resolution, so paint at 2x or 4x for crispness if you like.
+  - text: `x`, `y`, `text` (MiniMessage, `{player}` and `{uuid}` work),
+    optional `width`.
+- `buttons`, `columns`, `exitButton`, `canCloseWithEscape`, `afterAction`,
+  and `permission` work as on other dialogs. Zero or one button renders
+  as a notice, more render as a multi_action grid. Buttons are not
+  freeform; they stay in the native grid under the picture.
+- Inputs and body do not apply to drawn dialogs.
+
+Assets and delivery work exactly like menu backgrounds: PNGs in
+`plugins/DialogDeck/assets/`, `/dialogdeck pack build`, host `pack.zip`,
+set `pack-url` and `pack-sha1`. The pack builder bakes a glyph per drawn
+size and position, generating padded textures where an element floats
+above the canvas bottom, so rebuild and re-host after moving or resizing
+image elements or changing the canvas. Assets do not travel through
+editor sync; the canvas and element fields do.
+
+Limitations, honestly:
+
+- The picture needs the pack. Without `pack-url`, players see the title,
+  text elements, and buttons with no picture and no placeholder boxes.
+  A missing asset file skips just that element and logs one warning.
+- Text elements render under the picture, shifted to their `x`. Native
+  dialog text cannot float at an arbitrary `y` inside the picture, so
+  bake fixed labels into the background art when exact placement matters.
+  The editor preview shows this arrangement.
+- Glyph alignment follows the font metrics the pack generates; check the
+  example on your server and nudge element positions if your client
+  renders a pixel off.

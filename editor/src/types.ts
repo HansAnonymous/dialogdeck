@@ -1,6 +1,6 @@
 // Mirrors shared/dialog.schema.json and the plugin's DialogDef record.
 
-export type DialogType = 'notice' | 'confirmation' | 'multi_action' | 'inventory';
+export type DialogType = 'notice' | 'confirmation' | 'multi_action' | 'inventory' | 'drawn';
 export type BodyType = 'text' | 'item';
 export type InputType = 'text' | 'bool' | 'single_option' | 'number_range';
 export type ActionType =
@@ -82,6 +82,22 @@ export interface MenuBackground {
   showTitle?: boolean;
 }
 
+export interface DrawnCanvas {
+  width: number;
+  height: number;
+  background?: string;
+}
+
+export interface DrawnElement {
+  type: 'image' | 'text';
+  asset?: string;
+  x: number;
+  y: number;
+  width?: number;
+  height?: number;
+  text?: string;
+}
+
 export interface DialogDef {
   id: string;
   title: string;
@@ -99,6 +115,8 @@ export interface DialogDef {
   filler?: string;
   slots?: MenuSlot[];
   background?: MenuBackground;
+  canvas?: DrawnCanvas;
+  elements?: DrawnElement[];
 }
 
 export const ACTION_TYPES: ActionType[] = [
@@ -172,6 +190,42 @@ export function validateDialog(def: DialogDef): string[] {
       }
     }
   }
+  if (def.type === 'drawn') {
+    const canvas = def.canvas;
+    if (!canvas) {
+      errors.push('drawn dialogs need a canvas with width and height');
+    } else {
+      if (canvas.width < 64 || canvas.width > 512) errors.push('canvas width must be between 64 and 512');
+      if (canvas.height < 32 || canvas.height > 512) errors.push('canvas height must be between 32 and 512');
+      if (canvas.background && !/^[a-z0-9][a-z0-9_-]*$/.test(canvas.background)) {
+        errors.push('canvas background asset must be lowercase letters, digits, - or _');
+      }
+      const elements = def.elements ?? [];
+      if (elements.length > 64) errors.push(`drawn dialogs allow at most 64 elements, got ${elements.length}`);
+      elements.forEach((element, i) => {
+        const owner = `element ${i + 1}`;
+        if (element.x < 0 || element.x >= canvas.width) errors.push(`${owner} x must be between 0 and ${canvas.width - 1}`);
+        if (element.y < 0 || element.y >= canvas.height) errors.push(`${owner} y must be between 0 and ${canvas.height - 1}`);
+        if (element.type === 'image') {
+          if (!/^[a-z0-9][a-z0-9_-]*$/.test(element.asset ?? '')) {
+            errors.push(`${owner} asset must be lowercase letters, digits, - or _`);
+          }
+          if (!element.width || element.width < 1 || element.width > 512) {
+            errors.push(`${owner} width must be between 1 and 512`);
+          } else if (element.x + element.width > canvas.width) {
+            errors.push(`${owner} extends past the right edge of the canvas`);
+          }
+          if (!element.height || element.height < 1 || element.height > 512) {
+            errors.push(`${owner} height must be between 1 and 512`);
+          } else if (element.y + element.height > canvas.height) {
+            errors.push(`${owner} extends past the bottom edge of the canvas`);
+          }
+        } else if (!element.text?.trim()) {
+          errors.push(`${owner} text element needs text`);
+        }
+      });
+    }
+  }
   const keys = new Set<string>();
   for (const input of def.inputs) {
     if (!/^[A-Za-z0-9_]+$/.test(input.key)) {
@@ -212,5 +266,6 @@ export function cleanDialog(def: DialogDef): DialogDef {
     }),
   ) as DialogDef;
   if (cleaned.background && !cleaned.background.asset) delete cleaned.background;
+  if (cleaned.canvas && !cleaned.canvas.background) delete cleaned.canvas.background;
   return cleaned;
 }

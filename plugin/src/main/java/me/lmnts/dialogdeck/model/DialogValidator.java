@@ -17,7 +17,7 @@ public final class DialogValidator {
     private static final Pattern INPUT_KEY = Pattern.compile("[A-Za-z0-9_]+");
     /** Asset names become file names, so no slashes or dots, ever. */
     public static final Pattern ASSET_NAME = Pattern.compile("[a-z0-9][a-z0-9_-]*");
-    private static final Set<String> TYPES = Set.of("notice", "confirmation", "multi_action", "inventory");
+    private static final Set<String> TYPES = Set.of("notice", "confirmation", "multi_action", "inventory", "drawn");
     private static final Set<String> AFTER_ACTIONS = Set.of("close", "none", "wait_for_response");
     private static final Set<String> BODY_TYPES = Set.of("text", "item");
     private static final Set<String> INPUT_TYPES = Set.of("text", "bool", "single_option", "number_range");
@@ -62,6 +62,10 @@ public final class DialogValidator {
             case "inventory" -> {
                 // Menus are validated below; buttons and inputs do not apply.
             }
+            case "drawn" -> {
+                // Any button count works: 0 or 1 renders as a notice, more
+                // as a multi_action grid under the picture.
+            }
             default -> {
                 if (def.buttons().isEmpty() && def.exitButton() == null) {
                     errors.add("multi_action dialogs need at least 1 button or an exitButton");
@@ -82,6 +86,7 @@ public final class DialogValidator {
             validateButton(def.exitButton(), errors);
         }
         validateMenu(def, errors);
+        validateDrawn(def, errors);
         return errors;
     }
 
@@ -251,6 +256,86 @@ public final class DialogValidator {
                 errors.add("background height " + background.height()
                         + " is less than its ascent " + background.ascent()
                         + "; raise height or offsetY");
+            }
+        }
+    }
+
+    private static void validateDrawn(DialogDef def, List<String> errors) {
+        if (!def.isDrawn()) {
+            if (def.canvas() != null) {
+                errors.add("canvas only applies to drawn dialogs");
+            }
+            if (!def.elements().isEmpty()) {
+                errors.add("elements only apply to drawn dialogs");
+            }
+            return;
+        }
+        if (!def.body().isEmpty()) {
+            errors.add("drawn dialogs use elements, not body");
+        }
+        if (!def.inputs().isEmpty()) {
+            errors.add("drawn dialogs do not support inputs yet");
+        }
+        DialogDef.Canvas canvas = def.canvas();
+        if (canvas == null) {
+            errors.add("drawn dialogs need a canvas with width and height");
+            return;
+        }
+        int width = canvas.widthOrDefault();
+        int height = canvas.heightOrDefault();
+        if (width < 64 || width > 512) {
+            errors.add("canvas width must be between 64 and 512");
+        }
+        if (height < 32 || height > 512) {
+            errors.add("canvas height must be between 32 and 512");
+        }
+        if (canvas.background() != null && !canvas.background().isBlank()
+                && !ASSET_NAME.matcher(canvas.background()).matches()) {
+            errors.add("canvas background asset must be lowercase letters, digits, - or _, "
+                    + "got '" + canvas.background() + "'");
+        }
+        if (def.elements().size() > 64) {
+            errors.add("drawn dialogs allow at most 64 elements, got " + def.elements().size());
+        }
+        for (int i = 0; i < def.elements().size(); i++) {
+            DialogDef.Element element = def.elements().get(i);
+            String owner = "element " + (i + 1);
+            if (element.type() == null
+                    || !(element.type().equals("image") || element.type().equals("text"))) {
+                errors.add(owner + " type must be image or text, got '" + element.type() + "'");
+                continue;
+            }
+            int x = element.xOrDefault();
+            int y = element.yOrDefault();
+            if (x < 0 || x >= width) {
+                errors.add(owner + " x must be between 0 and " + (width - 1));
+            }
+            if (y < 0 || y >= height) {
+                errors.add(owner + " y must be between 0 and " + (height - 1));
+            }
+            if (element.isImage()) {
+                if (element.asset() == null || !ASSET_NAME.matcher(element.asset()).matches()) {
+                    errors.add(owner + " asset must be lowercase letters, digits, - or _, "
+                            + "got '" + element.asset() + "'");
+                }
+                if (element.width() == null || element.width() < 1 || element.width() > 512) {
+                    errors.add(owner + " width must be between 1 and 512");
+                } else if (x + element.width() > width) {
+                    errors.add(owner + " extends past the right edge of the canvas");
+                }
+                if (element.height() == null || element.height() < 1 || element.height() > 512) {
+                    errors.add(owner + " height must be between 1 and 512");
+                } else if (y + element.height() > height) {
+                    errors.add(owner + " extends past the bottom edge of the canvas");
+                }
+            } else {
+                if (element.text() == null || element.text().isBlank()) {
+                    errors.add(owner + " text element needs text");
+                }
+                if (element.width() != null
+                        && (element.width() < 1 || element.width() > 1024)) {
+                    errors.add(owner + " width must be between 1 and 1024");
+                }
             }
         }
     }

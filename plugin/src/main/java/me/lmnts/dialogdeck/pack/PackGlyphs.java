@@ -34,8 +34,16 @@ public final class PackGlyphs {
     public record AssetImage(String name, int width, int height, int visibleWidth, byte[] png) {
     }
 
-    /** One bitmap provider entry: an asset drawn at a height and ascent. */
-    public record Glyph(String asset, int height, int ascent, int codepoint, int drawnWidth) {
+    /**
+     * One bitmap provider entry: an asset drawn at a width, height and
+     * ascent. The provider height written to the font is the ascent, which
+     * is at least the drawn height. When ascent is greater than the drawn
+     * height (a drawn element floating above the canvas bottom), the pack
+     * builder generates a derived texture with transparent padding below
+     * the image, so the client rule ascent <= height still holds.
+     */
+    public record Glyph(String asset, int drawnWidth, int height, int ascent,
+                        int codepoint, String texture) {
         public String character() {
             return new String(Character.toChars(codepoint));
         }
@@ -44,6 +52,24 @@ public final class PackGlyphs {
         public int advance() {
             return drawnWidth + 1;
         }
+
+        /**
+         * The height written to the bitmap provider. The client requires
+         * ascent <= provider height, so floating drawn elements raise it
+         * to the ascent and pad the texture instead of stretching.
+         */
+        public int providerHeight() {
+            return Math.max(ascent, height);
+        }
+
+        /** True when the builder must generate a padded/resized texture. */
+        public boolean derived() {
+            return !texture.equals(asset + ".png");
+        }
+    }
+
+    /** A requested glyph variant before codepoint assignment. */
+    record Variant(String asset, int drawnWidth, int height, int ascent) {
     }
 
     /** Codepoint for a single shift step, positive steps first, then negative. */
@@ -83,44 +109,81 @@ public final class PackGlyphs {
     }
 
     /**
-     * Every glyph the pack needs: a default variant per asset (PNG height,
-     * ascent 13) plus one variant per distinct height/ascent a menu asks
-     * for. Sorted by asset name, then height, then ascent.
+     * Every glyph the pack needs: a default variant per asset (PNG size,
+     * ascent 13) plus one variant per distinct drawn size and ascent a
+     * menu background or drawn dialog asks for. Sorted by asset name, then
+     * drawn width, height, ascent, so codepoints are a pure function of
+     * the asset set and definitions.
      */
     public static List<Glyph> compute(List<AssetImage> assets, Collection<DialogDef> definitions) {
         Map<String, AssetImage> byName = new TreeMap<>();
         for (AssetImage asset : assets) {
             byName.put(asset.name(), asset);
         }
-        Map<String, TreeSet<long[]>> variants = new TreeMap<>();
-        for (String name : byName.keySet()) {
-            TreeSet<long[]> set = new TreeSet<>(
-                    Comparator.comparingLong((long[] v) -> v[0]).thenComparingLong(v -> v[1]));
-            set.add(new long[]{byName.get(name).height(), 13});
-            variants.put(name, set);
+        TreeSet<Variant> variants = new TreeSet<>(Comparator
+                .comparing(Variant::asset)
+                .thenComparingInt(Variant::drawnWidth)
+                .thenComparingInt(Variant::height)
+                .thenComparingInt(Variant::ascent));
+        for (AssetImage asset : byName.values()) {
+            variants.add(new Variant(asset.name(), asset.visibleWidth(), asset.height(), 13));
         }
         for (DialogDef def : definitions) {
-            DialogDef.Background background = def.background();
-            if (background == null || !byName.containsKey(background.asset())) {
-                continue;
-            }
-            AssetImage asset = byName.get(background.asset());
-            int height = background.height() != null ? background.height() : asset.height();
-            variants.get(background.asset()).add(new long[]{height, background.ascent()});
+            variants.addAll(requestedVariants(def, byName));
         }
         List<Glyph> glyphs = new ArrayList<>();
         int codepoint = GLYPH_BASE;
-        for (Map.Entry<String, TreeSet<long[]>> entry : variants.entrySet()) {
-            AssetImage asset = byName.get(entry.getKey());
-            for (long[] variant : entry.getValue()) {
-                int height = (int) variant[0];
-                int ascent = Math.min((int) variant[1], height);
-                int drawnWidth = Math.max(1,
-                        Math.round(asset.visibleWidth() * (float) height / asset.height()));
-                glyphs.add(new Glyph(asset.name(), height, ascent, codepoint++, drawnWidth));
-            }
+        for (Variant variant : variants) {
+            AssetImage asset = byName.get(variant.asset());
+            int ascent = variant.ascent();
+            // The original texture serves a variant unchanged when the drawn
+            // size keeps the PNG aspect and no padding is needed. Menu
+            // backgrounds (ascent 13-ish, height = PNG or scaled) hit this.
+            boolean aspectKept = Math.abs(
+                    variant.drawnWidth() * (long) asset.height()
+                            - asset.visibleWidth() * (long) variant.height()) <= asset.height();
+            String texture = (aspectKept && ascent <= variant.height())
+                    ? variant.asset() + ".png"
+                    : variant.asset() + "__w" + variant.drawnWidth()
+                            + "_h" + variant.height() + "_a" + ascent + ".png";
+            glyphs.add(new Glyph(variant.asset(), variant.drawnWidth(), variant.height(),
+                    ascent, codepoint++, texture));
         }
         return glyphs;
+    }
+
+    /** Variants one definition needs, skipping assets that do not exist. */
+    static List<Variant> requestedVariants(DialogDef def, Map<String, AssetImage> byName) {
+        List<Variant> out = new ArrayList<>();
+        DialogDef.Background background = def.background();
+        if (background != null && byName.containsKey(background.asset())) {
+            AssetImage asset = byName.get(background.asset());
+            int height = background.height() != null ? background.height() : asset.height();
+            int drawnWidth = Math.max(1,
+                    Math.round(asset.visibleWidth() * (float) height / asset.height()));
+            int ascent = Math.min(background.ascent(), height);
+            out.add(new Variant(background.asset(), drawnWidth, height, ascent));
+        }
+        if (def.isDrawn() && def.canvas() != null) {
+            int canvasWidth = def.canvas().widthOrDefault();
+            int canvasHeight = def.canvas().heightOrDefault();
+            String bg = def.canvas().background();
+            if (bg != null && !bg.isBlank() && byName.containsKey(bg)) {
+                out.add(new Variant(bg, canvasWidth, canvasHeight, canvasHeight));
+            }
+            for (DialogDef.Element element : def.elements()) {
+                if (element.isImage() && element.asset() != null
+                        && byName.containsKey(element.asset())
+                        && element.width() != null && element.height() != null) {
+                    // Baseline sits at the canvas bottom, so an element at
+                    // y needs ascent = canvasHeight - y to land its top at y.
+                    int ascent = canvasHeight - element.yOrDefault();
+                    out.add(new Variant(element.asset(), element.width(),
+                            element.height(), ascent));
+                }
+            }
+        }
+        return out;
     }
 
     /** The glyph a menu background needs, or null if its asset is unknown. */
@@ -134,9 +197,17 @@ public final class PackGlyphs {
             return null;
         }
         int height = background.height() != null ? background.height() : asset.height();
+        int drawnWidth = Math.max(1,
+                Math.round(asset.visibleWidth() * (float) height / asset.height()));
         int ascent = Math.min(background.ascent(), height);
+        return find(glyphs, background.asset(), drawnWidth, height, ascent);
+    }
+
+    /** The glyph for one exact variant, or null when not in the pack. */
+    public static Glyph find(List<Glyph> glyphs, String asset, int drawnWidth,
+                             int height, int ascent) {
         for (Glyph glyph : glyphs) {
-            if (glyph.asset().equals(background.asset())
+            if (glyph.asset().equals(asset) && glyph.drawnWidth() == drawnWidth
                     && glyph.height() == height && glyph.ascent() == ascent) {
                 return glyph;
             }

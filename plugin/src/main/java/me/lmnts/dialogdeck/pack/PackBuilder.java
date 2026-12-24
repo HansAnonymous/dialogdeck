@@ -110,20 +110,71 @@ public final class PackBuilder {
     public static BuildResult build(List<PackGlyphs.AssetImage> assets,
                                     Collection<DialogDef> definitions) throws IOException {
         List<PackGlyphs.Glyph> glyphs = PackGlyphs.compute(assets, definitions);
+        Map<String, PackGlyphs.AssetImage> byName = new TreeMap<>();
+        for (PackGlyphs.AssetImage asset : assets) {
+            byName.put(asset.name(), asset);
+        }
         Map<String, byte[]> entries = new TreeMap<>();
+        List<String> warnings = new ArrayList<>();
         entries.put("pack.mcmeta", packMcmeta().getBytes(StandardCharsets.UTF_8));
         entries.put("assets/dialogdeck/font/gui.json",
                 fontJson(glyphs).getBytes(StandardCharsets.UTF_8));
         for (PackGlyphs.AssetImage asset : assets) {
             entries.put("assets/dialogdeck/textures/gui/" + asset.name() + ".png", asset.png());
         }
+        for (PackGlyphs.Glyph glyph : glyphs) {
+            if (!glyph.derived()) {
+                continue;
+            }
+            byte[] derived = derivedTexture(byName.get(glyph.asset()), glyph, warnings);
+            if (derived != null) {
+                entries.put("assets/dialogdeck/textures/gui/" + glyph.texture(), derived);
+            }
+        }
         byte[] zip = zip(entries);
-        return new BuildResult(zip, sha1(zip), assets.size(), glyphs.size(), List.of());
+        return new BuildResult(zip, sha1(zip), assets.size(), glyphs.size(),
+                List.copyOf(warnings));
+    }
+
+    /**
+     * Generates the texture for a glyph whose drawn size or ascent does not
+     * match the raw PNG: the image resized to the drawn aspect at the top
+     * of a transparent canvas tall enough that provider height = ascent
+     * still draws it at exactly the requested size. Deterministic for the
+     * same input PNG and variant.
+     */
+    static byte[] derivedTexture(PackGlyphs.AssetImage asset, PackGlyphs.Glyph glyph,
+                                 List<String> warnings) throws IOException {
+        int providerHeight = glyph.providerHeight();
+        long textureHeight = Math.round(
+                asset.visibleWidth() * (double) providerHeight / glyph.drawnWidth());
+        long imageHeight = Math.round(
+                glyph.height() * (double) asset.visibleWidth() / glyph.drawnWidth());
+        if (textureHeight < 1 || textureHeight > 8192 || imageHeight < 1) {
+            warnings.add("glyph for " + glyph.asset() + " at " + glyph.drawnWidth() + "x"
+                    + glyph.height() + " needs an unreasonable texture, skipping");
+            return null;
+        }
+        BufferedImage source = ImageIO.read(new ByteArrayInputStream(asset.png()));
+        if (source == null) {
+            warnings.add("could not decode " + asset.name() + ".png for a derived texture");
+            return null;
+        }
+        BufferedImage canvas = new BufferedImage(asset.width(), (int) textureHeight,
+                BufferedImage.TYPE_INT_ARGB);
+        java.awt.Graphics2D graphics = canvas.createGraphics();
+        graphics.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,
+                java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        graphics.drawImage(source, 0, 0, asset.width(), (int) imageHeight, null);
+        graphics.dispose();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ImageIO.write(canvas, "png", out);
+        return out.toByteArray();
     }
 
     static String packMcmeta() {
         JsonObject pack = new JsonObject();
-        pack.addProperty("description", "DialogDeck menu backgrounds");
+        pack.addProperty("description", "DialogDeck drawn GUIs");
         // pack_format is the legacy whole number for older tools; 26.3 reads
         // the min/max range, format 97.1.
         pack.addProperty("pack_format", PACK_FORMAT_MAJOR);
@@ -153,9 +204,9 @@ public final class PackBuilder {
         for (PackGlyphs.Glyph glyph : glyphs) {
             JsonObject bitmap = new JsonObject();
             bitmap.addProperty("type", "bitmap");
-            bitmap.addProperty("file", "dialogdeck:gui/" + glyph.asset() + ".png");
+            bitmap.addProperty("file", "dialogdeck:gui/" + glyph.texture());
             bitmap.addProperty("ascent", glyph.ascent());
-            bitmap.addProperty("height", glyph.height());
+            bitmap.addProperty("height", glyph.providerHeight());
             JsonArray chars = new JsonArray();
             chars.add(glyph.character());
             bitmap.add("chars", chars);

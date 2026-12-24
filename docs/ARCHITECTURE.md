@@ -16,9 +16,11 @@ server. Free and open source, editor and relay included.
 - Loads dialog definitions from `plugins/DialogDeck/dialogs/*.json`.
 - Renders native dialogs with Paper's dialog API and chest inventory menus
   with the Bukkit inventory API. No client mod. A resource pack is optional
-  and only needed for drawn menu backgrounds (slice 6a).
-- One collection, two kinds: a menu is a definition with
-  `"type": "inventory"` in the same folder, editor list, and sync payload.
+  and only needed for drawn menu backgrounds (slice 6a) and drawn picture
+  dialogs (slice 7a).
+- One collection, three kinds: a menu is a definition with
+  `"type": "inventory"`, a drawn dialog `"type": "drawn"`, same folder,
+  editor list, and sync payload.
   The generic `open` action resolves either kind, so dialogs and menus open
   each other (`open_dialog` and `open_menu` are aliases).
 - Buttons and menu items run the same actions through one runner: open,
@@ -40,7 +42,8 @@ server. Free and open source, editor and relay included.
 - Approximate live preview, templates, import and export as files. Menus get
   a 9-wide grid editor with a searchable material picker, filler and border
   helpers, and per-click-type action editors. Grid slots show material names
-  in v1; item sprites need an image source we can ship.
+  in v1; item sprites need an image source we can ship. Drawn dialogs get a
+  drag canvas with element list and button zone preview.
 - With a sync session it can also push a draft to the admin in game for a
   real preview ("preview on me").
 
@@ -113,6 +116,17 @@ with their own arguments.
    its usual place; without a configured pack menus fall back to the plain
    title. Assets do not sync through the editor yet. Next: 6b editor asset
    library with drag positioning, 6c custom item textures.
-7. Later, maybe: per-dialog custom commands, PlaceholderAPI, Folia check,
+7. Drawn dialogs (7a, done): picture screens on native dialogs. Canvas
+   plus ordered image/text elements; background and images compose into
+   one plain message body line from font glyphs (baseline at canvas
+   bottom, ascent lifts each element to its y, negative spaces place x,
+   later elements paint over earlier). The pack builder generates padded
+   derived textures for elements floating above the canvas bottom so the
+   client ascent rule holds. Buttons stay native grid buttons under the
+   picture; text elements render under the picture shifted to x, since
+   dialog text cannot float inside it. Without a configured pack the
+   picture is skipped and title, text, and buttons still show. Later:
+   settings controls, instant pages, conditions and lists.
+8. Later, maybe: per-dialog custom commands, PlaceholderAPI, Folia check,
    Bedrock form fallback through Floodgate, item sprites in the grid
    editor, preview on me and history (slice 4).

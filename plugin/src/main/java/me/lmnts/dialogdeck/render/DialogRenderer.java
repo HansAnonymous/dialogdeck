@@ -10,6 +10,9 @@ import io.papermc.paper.registry.data.dialog.input.DialogInput;
 import io.papermc.paper.registry.data.dialog.input.SingleOptionDialogInput;
 import io.papermc.paper.registry.data.dialog.type.DialogType;
 import me.lmnts.dialogdeck.model.DialogDef;
+import me.lmnts.dialogdeck.pack.PackGlyphs;
+import me.lmnts.dialogdeck.pack.PackService;
+import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickCallback;
 import net.kyori.adventure.text.event.ClickEvent;
@@ -30,9 +33,11 @@ import java.util.function.BiConsumer;
  */
 public final class DialogRenderer {
     private final ActionRunner actions;
+    private final PackService pack;
 
-    public DialogRenderer(Plugin plugin, BiConsumer<Player, String> open) {
+    public DialogRenderer(Plugin plugin, BiConsumer<Player, String> open, PackService pack) {
         this.actions = new ActionRunner(plugin, open);
+        this.pack = pack;
     }
 
     public void show(Player player, DialogDef def) {
@@ -52,6 +57,7 @@ public final class DialogRenderer {
             case "notice" -> def.buttons().isEmpty()
                     ? DialogType.notice()
                     : DialogType.notice(button(def, def.buttons().get(0), player));
+            case "drawn" -> drawnType(def, player);
             case "confirmation" -> DialogType.confirmation(
                     button(def, def.buttons().get(0), player),
                     button(def, def.buttons().get(1), player));
@@ -77,6 +83,9 @@ public final class DialogRenderer {
     }
 
     private List<DialogBody> body(DialogDef def, Player player) {
+        if (def.isDrawn()) {
+            return drawnBody(def, player);
+        }
         List<DialogBody> body = new ArrayList<>();
         for (DialogDef.Body element : def.body()) {
             if (element.type().equals("item")) {
@@ -89,6 +98,104 @@ public final class DialogRenderer {
             }
         }
         return body;
+    }
+
+    /** Drawn dialogs: 0 or 1 button is a notice, more is a button grid. */
+    private DialogType drawnType(DialogDef def, Player player) {
+        if (def.buttons().size() <= 1 && def.exitButton() == null) {
+            return def.buttons().isEmpty()
+                    ? DialogType.notice()
+                    : DialogType.notice(button(def, def.buttons().get(0), player));
+        }
+        var builder = DialogType.multiAction(
+                def.buttons().stream().map(b -> button(def, b, player)).toList());
+        builder.columns(def.columnsOrDefault());
+        if (def.exitButton() != null) {
+            builder.exitAction(button(def, def.exitButton(), player));
+        }
+        return builder.build();
+    }
+
+    /**
+     * The picture: background and image elements composed into one plain
+     * message line. The baseline sits at the canvas bottom; each glyph's
+     * ascent (canvasHeight - y) lifts its top to y, and negative space
+     * shifts place it at x, painting in element order so later elements
+     * draw over earlier ones. Text elements follow as their own body
+     * entries under the picture, shifted to x. Without a configured pack
+     * the picture is skipped entirely and only title, text and buttons
+     * show, so a drawn dialog never renders as placeholder boxes.
+     */
+    private List<DialogBody> drawnBody(DialogDef def, Player player) {
+        List<DialogBody> body = new ArrayList<>();
+        DialogDef.Canvas canvas = def.canvas();
+        int canvasWidth = canvas == null ? 256 : canvas.widthOrDefault();
+        int canvasHeight = canvas == null ? 144 : canvas.heightOrDefault();
+        boolean picture = pack != null && pack.packConfigured() && canvas != null;
+        if (picture) {
+            Component line = pictureLine(def, canvasWidth, canvasHeight);
+            if (line != null) {
+                body.add(DialogBody.plainMessage(line, canvasWidth));
+            }
+        }
+        for (DialogDef.Element element : def.elements()) {
+            if (element.isImage() || element.text() == null) {
+                continue;
+            }
+            Component text = text(element.text(), player);
+            if (picture && element.xOrDefault() > 0) {
+                text = Component.empty()
+                        .append(Component.text(PackGlyphs.shift(element.xOrDefault()))
+                                .font(PackService.GUI_FONT).color(NamedTextColor.WHITE))
+                        .append(text);
+            }
+            int width = element.width() != null ? element.width() : canvasWidth;
+            body.add(DialogBody.plainMessage(text, Math.max(1, Math.min(1024, width))));
+        }
+        return body;
+    }
+
+    /** One composed line of glyphs, or null when nothing can be drawn. */
+    private Component pictureLine(DialogDef def, int canvasWidth, int canvasHeight) {
+        record Piece(String asset, int x, int y, int width, int height) {
+        }
+        List<Piece> pieces = new ArrayList<>();
+        String background = def.canvas().background();
+        if (background != null && !background.isBlank()) {
+            pieces.add(new Piece(background, 0, 0, canvasWidth, canvasHeight));
+        }
+        for (DialogDef.Element element : def.elements()) {
+            if (element.isImage() && element.asset() != null
+                    && element.width() != null && element.height() != null) {
+                pieces.add(new Piece(element.asset(), element.xOrDefault(),
+                        element.yOrDefault(), element.width(), element.height()));
+            }
+        }
+        Component line = Component.empty();
+        int cursor = 0;
+        boolean drew = false;
+        for (Piece piece : pieces) {
+            int ascent = canvasHeight - piece.y();
+            PackGlyphs.Glyph glyph = pack.glyph(piece.asset(), piece.width(),
+                    piece.height(), ascent);
+            if (glyph == null) {
+                pack.warnMissing(piece.asset(), "Drawn dialog '" + def.id() + "'");
+                continue;
+            }
+            line = line.append(Component.text(PackGlyphs.shift(piece.x() - cursor))
+                    .font(PackService.GUI_FONT).color(NamedTextColor.WHITE));
+            line = line.append(Component.text(glyph.character())
+                    .font(PackService.GUI_FONT).color(NamedTextColor.WHITE));
+            cursor = piece.x() + glyph.advance();
+            drew = true;
+        }
+        if (!drew) {
+            return null;
+        }
+        // Park the cursor at the right edge so the body keeps canvas width.
+        line = line.append(Component.text(PackGlyphs.shift(canvasWidth - cursor))
+                .font(PackService.GUI_FONT).color(NamedTextColor.WHITE));
+        return line;
     }
 
     private List<DialogInput> inputs(DialogDef def, Player player) {

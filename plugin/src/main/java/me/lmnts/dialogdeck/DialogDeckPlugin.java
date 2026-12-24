@@ -17,7 +17,8 @@ import java.util.List;
 
 public final class DialogDeckPlugin extends JavaPlugin {
     private static final List<String> EXAMPLES = List.of(
-            "welcome.json", "warps.json", "rules.json", "settings.json", "menu.json");
+            "welcome.json", "warps.json", "rules.json", "settings.json", "menu.json",
+            "drawn.json");
 
     private final DialogStore store = new DialogStore();
     private DialogRenderer renderer;
@@ -30,7 +31,7 @@ public final class DialogDeckPlugin extends JavaPlugin {
         saveDefaultConfig();
         sessions = new EditorSessionManager(this);
         pack = new PackService(this);
-        renderer = new DialogRenderer(this, (player, id) -> open(player, id));
+        renderer = new DialogRenderer(this, (player, id) -> open(player, id), pack);
         menus = new MenuRenderer(this, (player, id) -> open(player, id),
                 (player, def) -> pack.title(player, def));
         getServer().getPluginManager().registerEvents(menus, this);
@@ -132,11 +133,16 @@ public final class DialogDeckPlugin extends JavaPlugin {
      * decoded into assets/ once, never overwriting an admin's own file.
      */
     private void saveExampleAsset() {
-        Path target = pack.assetsFolder().resolve("example_hub.png");
+        saveExampleAsset("example_hub");
+        saveExampleAsset("drawn_example");
+    }
+
+    private void saveExampleAsset(String name) {
+        Path target = pack.assetsFolder().resolve(name + ".png");
         if (Files.exists(target)) {
             return;
         }
-        try (InputStream in = getResource("assets/example_hub.png.b64")) {
+        try (InputStream in = getResource("assets/" + name + ".png.b64")) {
             if (in == null) {
                 return;
             }

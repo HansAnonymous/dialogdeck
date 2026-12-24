@@ -20,7 +20,7 @@ class DialogDefTest {
 
     private DialogDef def(String type, List<DialogDef.Button> buttons) {
         return new DialogDef("test", "Title", null, type, null, null, null, null,
-                List.of(), List.of(), buttons, null, null, null, List.of(), null);
+                List.of(), List.of(), buttons, null, null, null, List.of(), null, null, List.of());
     }
 
     private DialogDef.Button button(String label, DialogDef.Action... actions) {
@@ -58,7 +58,7 @@ class DialogDefTest {
         DialogDef.Input range = new DialogDef.Input("name", "number_range", "Volume", null, null,
                 null, null, 500.0, null, null, null, List.of(), 0.0, 100.0, null, null);
         DialogDef def = new DialogDef("test", "Title", null, "multi_action", null, null, null, null,
-                List.of(), List.of(text, range), List.of(button("Ok")), null, null, null, List.of(), null);
+                List.of(), List.of(text, range), List.of(button("Ok")), null, null, null, List.of(), null, null, List.of());
         List<String> errors = DialogValidator.validate(def);
         assertTrue(errors.stream().anyMatch(e -> e.contains("duplicate input key")));
         assertTrue(errors.stream().anyMatch(e -> e.contains("outside min..max")));
@@ -79,7 +79,8 @@ class DialogDefTest {
         DialogStore store = new DialogStore();
         DialogStore.LoadResult result = store.load(Path.of("src/main/resources/dialogs"));
         assertEquals(List.of(), result.errors());
-        assertEquals(5, result.loaded());
+        assertEquals(6, result.loaded());
+        assertTrue(store.get("drawn").isDrawn());
         assertTrue(store.get("menu").isMenu());
         assertEquals(3, store.get("menu").rowsOrDefault());
     }
@@ -103,7 +104,7 @@ class DialogDefTest {
 
     private DialogDef menu(Integer rows, String filler, List<DialogDef.SlotItem> slots) {
         return new DialogDef("menu", "Menu", null, "inventory", null, null, null, null,
-                List.of(), List.of(), List.of(), null, rows, filler, slots, null);
+                List.of(), List.of(), List.of(), null, rows, filler, slots, null, null, List.of());
     }
 
     private DialogDef.SlotItem slot(int slot, String material, DialogDef.Action... actions) {
@@ -150,12 +151,12 @@ class DialogDefTest {
     void backgroundValidation() {
         DialogDef good = new DialogDef("menu", "Menu", null, "inventory", null, null, null, null,
                 List.of(), List.of(), List.of(), null, 3, null, List.of(),
-                new DialogDef.Background("example_hub", -8, 0, 168, null));
+                new DialogDef.Background("example_hub", -8, 0, 168, null), null, List.of());
         assertEquals(List.of(), DialogValidator.validate(good));
 
         DialogDef bad = new DialogDef("menu", "Menu", null, "inventory", null, null, null, null,
                 List.of(), List.of(), List.of(), null, 3, null, List.of(),
-                new DialogDef.Background("../secret", -999, 999, 4, null));
+                new DialogDef.Background("../secret", -999, 999, 4, null), null, List.of());
         List<String> errors = DialogValidator.validate(bad);
         assertTrue(errors.stream().anyMatch(e -> e.contains("background asset")), errors.toString());
         assertTrue(errors.stream().anyMatch(e -> e.contains("offsetX")), errors.toString());
@@ -163,13 +164,13 @@ class DialogDefTest {
 
         DialogDef shortHeight = new DialogDef("menu", "Menu", null, "inventory", null, null, null,
                 null, List.of(), List.of(), List.of(), null, 3, null, List.of(),
-                new DialogDef.Background("hub", null, 0, 4, null));
+                new DialogDef.Background("hub", null, 0, 4, null), null, List.of());
         assertTrue(DialogValidator.validate(shortHeight).stream()
                 .anyMatch(e -> e.contains("less than its ascent")));
 
         DialogDef onDialog = new DialogDef("welcome", "Hi", null, "notice", null, null, null,
                 null, List.of(), List.of(), List.of(button("Ok")), null, null, null, List.of(),
-                new DialogDef.Background("hub", null, null, null, null));
+                new DialogDef.Background("hub", null, null, null, null), null, List.of());
         assertTrue(DialogValidator.validate(onDialog).stream()
                 .anyMatch(e -> e.contains("background only applies")));
     }
@@ -179,5 +180,53 @@ class DialogDefTest {
         DialogDef def = menu(1, null, List.of(slot(9, "COMPASS")));
         assertTrue(DialogValidator.validate(def).stream()
                 .anyMatch(e -> e.contains("slot 9 is outside a 1 row menu")));
+    }
+
+    private DialogDef drawn(DialogDef.Canvas canvas, List<DialogDef.Element> elements) {
+        return new DialogDef("drawn", "Drawn", null, "drawn", 3, null, null, null,
+                List.of(), List.of(),
+                List.of(button("Menu", new DialogDef.Action("open", "menu"))),
+                null, null, null, List.of(), null, canvas, elements);
+    }
+
+    @Test
+    void validDrawnPasses() {
+        DialogDef def = drawn(new DialogDef.Canvas(256, 144, "drawn_example"), List.of(
+                new DialogDef.Element("text", null, 12, 10, null, null, "<gold>Hub</gold>"),
+                new DialogDef.Element("image", "example_hub", 18, 86, 34, 34, null)));
+        assertEquals(List.of(), DialogValidator.validate(def));
+        assertTrue(def.isDrawn());
+    }
+
+    @Test
+    void badDrawnCanvasAndElementsAreRejected() {
+        DialogDef def = drawn(new DialogDef.Canvas(32, 20, "../secret"), List.of(
+                new DialogDef.Element("image", "Bad Asset", -1, 0, 600, 10, null),
+                new DialogDef.Element("image", "ok", 0, 15, 10, 10, null),
+                new DialogDef.Element("text", null, 0, 0, null, null, " "),
+                new DialogDef.Element("video", null, 0, 0, 10, 10, null)));
+        List<String> errors = DialogValidator.validate(def);
+        assertTrue(errors.stream().anyMatch(e -> e.contains("canvas width")), errors.toString());
+        assertTrue(errors.stream().anyMatch(e -> e.contains("canvas height")), errors.toString());
+        assertTrue(errors.stream().anyMatch(e -> e.contains("canvas background asset")), errors.toString());
+        assertTrue(errors.stream().anyMatch(e -> e.contains("element 1 asset")), errors.toString());
+        assertTrue(errors.stream().anyMatch(e -> e.contains("element 1 x")), errors.toString());
+        assertTrue(errors.stream().anyMatch(e -> e.contains("element 1 width")), errors.toString());
+        assertTrue(errors.stream().anyMatch(e -> e.contains("element 2 extends past the bottom")), errors.toString());
+        assertTrue(errors.stream().anyMatch(e -> e.contains("element 3 text")), errors.toString());
+        assertTrue(errors.stream().anyMatch(e -> e.contains("element 4 type")), errors.toString());
+    }
+
+    @Test
+    void drawnElementCapAndMissingCanvasAreRejected() {
+        List<DialogDef.Element> many = new java.util.ArrayList<>();
+        for (int i = 0; i < 65; i++) {
+            many.add(new DialogDef.Element("text", null, 0, 0, null, null, "x"));
+        }
+        assertTrue(DialogValidator.validate(
+                drawn(new DialogDef.Canvas(256, 144, null), many)).stream()
+                .anyMatch(e -> e.contains("at most 64 elements")));
+        assertTrue(DialogValidator.validate(drawn(null, List.of())).stream()
+                .anyMatch(e -> e.contains("need a canvas")));
     }
 }

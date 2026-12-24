@@ -412,3 +412,61 @@ button.primary:disabled {
   margin-bottom: 8px;
   text-align: center;
 }
+
+.drawn-canvas {
+  position: relative;
+  width: 100%;
+  background: #101216;
+  border: 1px solid #3a4049;
+  border-radius: 8px;
+  overflow: hidden;
+  touch-action: none;
+}
+
+.drawn-background {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #5b6470;
+  font-size: 12px;
+  background: repeating-linear-gradient(45deg, #171a20 0 12px, #14171d 12px 24px);
+  pointer-events: none;
+}
+
+.drawn-element {
+  position: absolute;
+  cursor: grab;
+  user-select: none;
+  font-size: 12px;
+  padding: 2px 4px;
+  border: 1px dashed transparent;
+  white-space: nowrap;
+}
+
+.drawn-element.image {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 170, 0, 0.12);
+  border-color: rgba(255, 170, 0, 0.45);
+  color: #ffcf6e;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.drawn-element.selected {
+  border-color: #ffaa00;
+  border-style: solid;
+}
+
+.drawn-canvas.preview .drawn-element {
+  cursor: default;
+}
+
+.drawn-button-zone {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}

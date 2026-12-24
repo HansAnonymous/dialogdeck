@@ -34,7 +34,7 @@ import java.util.UUID;
  * menu, it just looks vanilla.
  */
 public final class PackService implements Listener {
-    private static final Key GUI_FONT = Key.key("dialogdeck", "gui");
+    public static final Key GUI_FONT = Key.key("dialogdeck", "gui");
 
     private final DialogDeckPlugin plugin;
     private List<PackGlyphs.AssetImage> assets = List.of();
@@ -71,6 +71,24 @@ public final class PackService implements Listener {
         return url == null ? "" : url.trim();
     }
 
+    /** Glyph for one exact variant, or null when the asset is unknown. */
+    public PackGlyphs.Glyph glyph(String asset, int drawnWidth, int height, int ascent) {
+        return PackGlyphs.find(glyphs, asset, drawnWidth, height, ascent);
+    }
+
+    public boolean hasAsset(String asset) {
+        return assets.stream().anyMatch(a -> a.name().equals(asset));
+    }
+
+    /** Logs a missing asset warning once per asset until the next refresh. */
+    public void warnMissing(String asset, String context) {
+        if (warnedMissing.add(asset)) {
+            plugin.getLogger().warning(context + " asset '" + asset + "' not found in "
+                    + assetsFolder() + "; drawing without it. Add the PNG and run "
+                    + "/dialogdeck pack build.");
+        }
+    }
+
     public boolean packConfigured() {
         return !packUrl().isEmpty();
     }
@@ -87,6 +105,9 @@ public final class PackService implements Listener {
         PackBuilder.BuildResult result =
                 PackBuilder.build(assets, plugin.store().all().values());
         Files.createDirectories(packFile().getParent());
+        for (String warning : result.warnings()) {
+            plugin.getLogger().warning("Pack: " + warning);
+        }
         Files.write(packFile(), result.zip());
         Files.writeString(packFile().resolveSibling("pack.zip.sha1"),
                 result.sha1() + "  pack.zip\n", StandardCharsets.UTF_8);

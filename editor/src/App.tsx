@@ -9,6 +9,7 @@ import {
   type DialogDef,
   type DialogInput,
   type InputType,
+  type DrawnElement,
   type MenuSlot,
 } from './types';
 import { TEMPLATES, blankDialog } from './templates';
@@ -26,6 +27,7 @@ function normalize(def: DialogDef): DialogDef {
     inputs: def.inputs ?? [],
     buttons: def.buttons ?? [],
     slots: def.slots ?? [],
+    elements: def.elements ?? [],
   };
 }
 
@@ -176,6 +178,7 @@ export default function App() {
             >
               {d.id}
               {d.type === 'inventory' && <span className="kind-tag">menu</span>}
+              {d.type === 'drawn' && <span className="kind-tag">drawn</span>}
             </button>
           ))}
         </div>
@@ -253,12 +256,21 @@ export default function App() {
               type
               <select
                 value={selected.type}
-                onChange={(e) => update((d) => (d.type = e.target.value as DialogDef['type']))}
+                onChange={(e) =>
+                  update((d) => {
+                    d.type = e.target.value as DialogDef['type'];
+                    if (d.type === 'drawn') {
+                      d.canvas = d.canvas ?? { width: 256, height: 144 };
+                      d.elements = d.elements ?? [];
+                    }
+                  })
+                }
               >
                 <option value="multi_action">multi_action</option>
                 <option value="confirmation">confirmation</option>
                 <option value="notice">notice</option>
                 <option value="inventory">inventory (chest menu)</option>
+                <option value="drawn">drawn (picture screen)</option>
               </select>
             </label>
             {selected.type !== 'inventory' && (
@@ -291,7 +303,12 @@ export default function App() {
           )}
         </section>
 
-        {selected.type === 'inventory' ? (
+        {selected.type === 'drawn' ? (
+          <>
+            <DrawnEditor def={selected} update={update} />
+            <ButtonsSection def={selected} update={update} />
+          </>
+        ) : selected.type === 'inventory' ? (
           <MenuEditor
             def={selected}
             selectedSlot={selectedSlot}
@@ -367,7 +384,40 @@ export default function App() {
           </p>
         </section>
 
-        <section>
+        <ButtonsSection def={selected} update={update} />
+          </>
+        )}
+      </main>
+
+      <aside className="preview-pane">
+        <h2>Preview</h2>
+        <Preview def={selected} />
+        <p className="hint">
+          {selected.type === 'inventory'
+            ? 'Approximate. Slot labels show item names; the game shows real items.'
+            : selected.type === 'drawn'
+              ? 'Approximate. Images are placeholders here; in game they come from the resource pack. Text renders under the picture.'
+              : 'Approximate. The game client lays dialogs out itself.'}
+        </p>
+        <details>
+          <summary>JSON</summary>
+          <pre>{JSON.stringify(cleanDialog(selected), null, 2)}</pre>
+        </details>
+      </aside>
+    </div>
+  );
+}
+
+function ButtonsSection({
+  def,
+  update,
+}: {
+  def: DialogDef;
+  update: (mutator: (draft: DialogDef) => void) => void;
+}) {
+  const selected = def;
+  return (
+    <section>
           <h2>Buttons</h2>
           {selected.buttons.map((button, i) => (
             <ButtonEditor
@@ -397,24 +447,6 @@ export default function App() {
             </button>
           )}
         </section>
-          </>
-        )}
-      </main>
-
-      <aside className="preview-pane">
-        <h2>Preview</h2>
-        <Preview def={selected} />
-        <p className="hint">
-          {selected.type === 'inventory'
-            ? 'Approximate. Slot labels show item names; the game shows real items.'
-            : 'Approximate. The game client lays dialogs out itself.'}
-        </p>
-        <details>
-          <summary>JSON</summary>
-          <pre>{JSON.stringify(cleanDialog(selected), null, 2)}</pre>
-        </details>
-      </aside>
-    </div>
   );
 }
 
@@ -908,6 +940,7 @@ function actionPlaceholder(type: ActionType): string {
 
 function Preview({ def }: { def: DialogDef }) {
   if (def.type === 'inventory') return <MenuPreview def={def} />;
+  if (def.type === 'drawn') return <DrawnPreview def={def} />;
   const columns = def.type === 'multi_action' ? def.columns ?? 2 : def.buttons.length || 1;
   return (
     <div className="mc-dialog">
@@ -988,6 +1021,356 @@ function MenuPreview({ def }: { def: DialogDef }) {
           );
         })}
       </div>
+    </div>
+  );
+}
+
+function DrawnEditor({
+  def,
+  update,
+}: {
+  def: DialogDef;
+  update: (mutator: (draft: DialogDef) => void) => void;
+}) {
+  const canvas = def.canvas ?? { width: 256, height: 144 };
+  const elements = def.elements ?? [];
+  const [selectedIndex, setSelectedIndex] = useState(0);
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{ index: number; dx: number; dy: number } | null>(null);
+  const selected = elements[Math.min(selectedIndex, Math.max(elements.length - 1, 0))];
+
+  function setElement(index: number, patch: Partial<DrawnElement>) {
+    update((d) => {
+      d.elements = d.elements ?? [];
+      d.elements[index] = { ...d.elements[index], ...patch };
+    });
+  }
+
+  function moveElement(index: number, delta: number) {
+    const target = index + delta;
+    if (target < 0 || target >= elements.length) return;
+    update((d) => {
+      const list = d.elements ?? [];
+      const [item] = list.splice(index, 1);
+      list.splice(target, 0, item);
+      d.elements = list;
+    });
+    setSelectedIndex(target);
+  }
+
+  function onPointerDown(index: number, event: React.PointerEvent) {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const element = elements[index];
+    dragRef.current = {
+      index,
+      dx: ((event.clientX - rect.left) / rect.width) * canvas.width - element.x,
+      dy: ((event.clientY - rect.top) / rect.height) * canvas.height - element.y,
+    };
+    setSelectedIndex(index);
+    (event.target as HTMLElement).setPointerCapture(event.pointerId);
+  }
+
+  function onPointerMove(event: React.PointerEvent) {
+    const drag = dragRef.current;
+    const rect = canvasRef.current?.getBoundingClientRect();
+    if (!drag || !rect) return;
+    const element = elements[drag.index];
+    if (!element) return;
+    const w = element.width ?? 80;
+    const h = element.type === 'image' ? element.height ?? 32 : 12;
+    const x = Math.round(
+      Math.max(0, Math.min(canvas.width - Math.min(w, canvas.width),
+        ((event.clientX - rect.left) / rect.width) * canvas.width - drag.dx)),
+    );
+    const y = Math.round(
+      Math.max(0, Math.min(canvas.height - Math.min(h, canvas.height),
+        ((event.clientY - rect.top) / rect.height) * canvas.height - drag.dy)),
+    );
+    if (x !== element.x || y !== element.y) setElement(drag.index, { x, y });
+  }
+
+  return (
+    <section>
+      <h2>Drawn canvas</h2>
+      <div className="row">
+        <label>
+          canvas width (64 to 512)
+          <input
+            type="number"
+            min={64}
+            max={512}
+            value={canvas.width}
+            onChange={(e) =>
+              update((d) => {
+                d.canvas = { ...(d.canvas ?? canvas), width: Number(e.target.value) };
+              })
+            }
+          />
+        </label>
+        <label>
+          canvas height (32 to 512)
+          <input
+            type="number"
+            min={32}
+            max={512}
+            value={canvas.height}
+            onChange={(e) =>
+              update((d) => {
+                d.canvas = { ...(d.canvas ?? canvas), height: Number(e.target.value) };
+              })
+            }
+          />
+        </label>
+        <label>
+          background asset (optional)
+          <input
+            value={canvas.background ?? ''}
+            placeholder="e.g. drawn_example"
+            onChange={(e) =>
+              update((d) => {
+                d.canvas = {
+                  ...(d.canvas ?? canvas),
+                  background: e.target.value || undefined,
+                };
+              })
+            }
+          />
+        </label>
+      </div>
+      <p className="hint">
+        Drag elements to position them. Image PNGs live on the server at
+        plugins/DialogDeck/assets/ and do not sync with the editor; after adding one, run
+        /dialogdeck pack build on the server and host the pack (pack-url in config.yml).
+        Without the pack, players see the title, text elements and buttons only. Buttons stay
+        native dialog buttons in a grid under the picture.
+      </p>
+      <div
+        ref={canvasRef}
+        className="drawn-canvas"
+        style={{ aspectRatio: `${canvas.width} / ${canvas.height}` }}
+        onPointerMove={onPointerMove}
+        onPointerUp={() => (dragRef.current = null)}
+      >
+        {canvas.background && (
+          <div className="drawn-background">background: {canvas.background}.png</div>
+        )}
+        {elements.map((element, i) => (
+          <div
+            key={i}
+            className={
+              'drawn-element' + (i === selectedIndex ? ' selected' : '') +
+              (element.type === 'image' ? ' image' : ' text')
+            }
+            style={{
+              left: `${(element.x / canvas.width) * 100}%`,
+              top: `${(element.y / canvas.height) * 100}%`,
+              width:
+                element.type === 'image'
+                  ? `${((element.width ?? 32) / canvas.width) * 100}%`
+                  : undefined,
+              height:
+                element.type === 'image'
+                  ? `${((element.height ?? 32) / canvas.height) * 100}%`
+                  : undefined,
+            }}
+            onPointerDown={(e) => onPointerDown(i, e)}
+          >
+            {element.type === 'image'
+              ? `${element.asset ?? 'image'}.png`
+              : renderMiniMessage(element.text ?? '')}
+          </div>
+        ))}
+      </div>
+      <div
+        className="drawn-button-zone"
+        style={{ gridTemplateColumns: `repeat(${Math.max(def.columns ?? 2, 1)}, 1fr)` }}
+      >
+        {def.buttons.map((button, i) => (
+          <button className="mc-button" key={i} disabled title={button.tooltip}>
+            {renderMiniMessage(button.label)}
+          </button>
+        ))}
+      </div>
+      <p className="hint">Button zone under the picture, {def.columns ?? 2} column(s). Edit buttons below.</p>
+      <div className="row">
+        <button
+          onClick={() => {
+            update((d) => {
+              d.elements = d.elements ?? [];
+              d.elements.push({ type: 'image', asset: 'example_hub', x: 8, y: 8, width: 48, height: 48 });
+            });
+            setSelectedIndex(elements.length);
+          }}
+        >
+          Add image element
+        </button>
+        <button
+          onClick={() => {
+            update((d) => {
+              d.elements = d.elements ?? [];
+              d.elements.push({ type: 'text', x: 8, y: 8, text: 'Text' });
+            });
+            setSelectedIndex(elements.length);
+          }}
+        >
+          Add text element
+        </button>
+      </div>
+      <h3>Elements (draw order, later paints over earlier)</h3>
+      {elements.map((element, i) => (
+        <div className="row" key={i}>
+          <button
+            className={i === selectedIndex ? 'dialog-item active grow' : 'dialog-item grow'}
+            onClick={() => setSelectedIndex(i)}
+          >
+            {i + 1}. {element.type}
+            {element.type === 'image' ? ` ${element.asset ?? ''}` : ` ${element.text ?? ''}`}
+            {` at ${element.x},${element.y}`}
+          </button>
+          <button onClick={() => moveElement(i, -1)} disabled={i === 0}>↑</button>
+          <button onClick={() => moveElement(i, 1)} disabled={i === elements.length - 1}>↓</button>
+          <button
+            onClick={() => {
+              update((d) => (d.elements ?? []).splice(i, 1));
+              setSelectedIndex(Math.max(0, i - 1));
+            }}
+          >
+            ✕
+          </button>
+        </div>
+      ))}
+      {selected && (
+        <div className="card">
+          <h3>Element {Math.min(selectedIndex, elements.length - 1) + 1}: {selected.type}</h3>
+          {selected.type === 'image' ? (
+            <label>
+              asset name
+              <input
+                value={selected.asset ?? ''}
+                placeholder="e.g. example_hub"
+                onChange={(e) => setElement(selectedIndex, { asset: e.target.value })}
+              />
+            </label>
+          ) : (
+            <label>
+              text (MiniMessage, {'{player}'} and {'{uuid}'} work)
+              <input
+                value={selected.text ?? ''}
+                onChange={(e) => setElement(selectedIndex, { text: e.target.value })}
+              />
+            </label>
+          )}
+          <div className="row">
+            <label>
+              x
+              <input
+                type="number"
+                value={selected.x}
+                onChange={(e) => setElement(selectedIndex, { x: Number(e.target.value) })}
+              />
+            </label>
+            <label>
+              y
+              <input
+                type="number"
+                value={selected.y}
+                onChange={(e) => setElement(selectedIndex, { y: Number(e.target.value) })}
+              />
+            </label>
+            {selected.type === 'image' && (
+              <>
+                <label>
+                  width
+                  <input
+                    type="number"
+                    min={1}
+                    max={512}
+                    value={selected.width ?? 32}
+                    onChange={(e) => setElement(selectedIndex, { width: Number(e.target.value) })}
+                  />
+                </label>
+                <label>
+                  height
+                  <input
+                    type="number"
+                    min={1}
+                    max={512}
+                    value={selected.height ?? 32}
+                    onChange={(e) => setElement(selectedIndex, { height: Number(e.target.value) })}
+                  />
+                </label>
+              </>
+            )}
+          </div>
+          {selected.type === 'text' && (
+            <p className="hint">
+              In game, text renders under the picture shifted to x; native dialog text cannot
+              float at an arbitrary y inside the picture. Bake fixed labels into the background
+              art when exact placement matters.
+            </p>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function DrawnPreview({ def }: { def: DialogDef }) {
+  const canvas = def.canvas ?? { width: 256, height: 144 };
+  const elements = def.elements ?? [];
+  const columns = def.buttons.length <= 1 ? 1 : def.columns ?? 2;
+  return (
+    <div className="mc-dialog">
+      <div className="mc-title">{renderMiniMessage(def.title)}</div>
+      <div
+        className="drawn-canvas preview"
+        style={{ aspectRatio: `${canvas.width} / ${canvas.height}` }}
+      >
+        {canvas.background && (
+          <div className="drawn-background">background: {canvas.background}.png</div>
+        )}
+        {elements
+          .filter((element) => element.type === 'image')
+          .map((element, i) => (
+            <div
+              key={i}
+              className="drawn-element image"
+              style={{
+                left: `${(element.x / canvas.width) * 100}%`,
+                top: `${(element.y / canvas.height) * 100}%`,
+                width: `${((element.width ?? 32) / canvas.width) * 100}%`,
+                height: `${((element.height ?? 32) / canvas.height) * 100}%`,
+              }}
+            >
+              {element.asset ?? 'image'}.png
+            </div>
+          ))}
+      </div>
+      {elements
+        .filter((element) => element.type === 'text')
+        .map((element, i) => (
+          <p
+            className="mc-body"
+            key={i}
+            style={{ marginLeft: `${(element.x / canvas.width) * 100}%` }}
+          >
+            {renderMiniMessage(element.text ?? '')}
+          </p>
+        ))}
+      <div
+        className="mc-buttons"
+        style={{ gridTemplateColumns: `repeat(${Math.max(columns, 1)}, 1fr)` }}
+      >
+        {def.buttons.map((button, i) => (
+          <button className="mc-button" key={i} title={button.tooltip}>
+            {renderMiniMessage(button.label)}
+          </button>
+        ))}
+      </div>
+      {def.exitButton && def.buttons.length > 1 && (
+        <button className="mc-button mc-exit">{renderMiniMessage(def.exitButton.label)}</button>
+      )}
     </div>
   );
 }

@@ -27,7 +27,7 @@ class PackTest {
 
     private DialogDef menu(String id, DialogDef.Background background) {
         return new DialogDef(id, "Menu", null, "inventory", null, null, null, null,
-                List.of(), List.of(), List.of(), null, 3, null, List.of(), background);
+                List.of(), List.of(), List.of(), null, 3, null, List.of(), background, null, List.of());
     }
 
     private Path writePng(Path folder, String name, int width, int height) throws Exception {
@@ -179,5 +179,69 @@ class PackTest {
         assertEquals(176, image.getWidth());
         assertEquals(168, image.getHeight());
         assertTrue(png.length < 100_000);
+    }
+
+    private DialogDef drawn() {
+        return new DialogDef("drawn", "Drawn", null, "drawn", 3, null, null, null,
+                List.of(), List.of(), List.of(), null, null, null, List.of(), null,
+                new DialogDef.Canvas(256, 144, "hub"),
+                List.of(new DialogDef.Element("image", "badge", 18, 86, 34, 34, null),
+                        new DialogDef.Element("text", null, 12, 10, null, null, "Hub")));
+    }
+
+    @Test
+    void drawnVariantsAreDeterministicWithDerivedTextures(@TempDir Path assets) throws Exception {
+        writePng(assets, "hub", 256, 144);
+        writePng(assets, "badge", 64, 64);
+        List<PackGlyphs.AssetImage> scanned = PackBuilder.scan(assets).assets();
+        List<PackGlyphs.Glyph> glyphs = PackGlyphs.compute(scanned, List.of(drawn()));
+        // Background stretches over the canvas: ascent = canvas height.
+        PackGlyphs.Glyph background = PackGlyphs.find(glyphs, "hub", 256, 144, 144);
+        assertNotNull(background);
+        // Floating element: ascent = canvasHeight - y = 58, above its height,
+        // so the provider height rises and the texture is derived/padded.
+        PackGlyphs.Glyph badge = PackGlyphs.find(glyphs, "badge", 34, 34, 58);
+        assertNotNull(badge);
+        assertEquals(58, badge.providerHeight());
+        assertTrue(badge.derived());
+        assertEquals(glyphs, PackGlyphs.compute(scanned, List.of(drawn())));
+
+        PackBuilder.BuildResult first = PackBuilder.build(scanned, List.of(drawn()));
+        PackBuilder.BuildResult second = PackBuilder.build(scanned, List.of(drawn()));
+        assertEquals(first.sha1(), second.sha1());
+        Map<String, byte[]> entries = unzip(first.zip());
+        assertTrue(entries.containsKey(
+                "assets/dialogdeck/textures/gui/badge__w34_h34_a58.png"), entries.keySet().toString());
+        BufferedImage derived = ImageIO.read(new ByteArrayInputStream(
+                entries.get("assets/dialogdeck/textures/gui/badge__w34_h34_a58.png")));
+        assertNotNull(derived);
+        // Image occupies the top 34/58 of the padded texture.
+        assertEquals(64, derived.getWidth());
+        assertTrue(derived.getHeight() > 64);
+        JsonObject font = JsonParser.parseString(new String(
+                entries.get("assets/dialogdeck/font/gui.json"), StandardCharsets.UTF_8))
+                .getAsJsonObject();
+        boolean sawBadge = false;
+        for (var provider : font.getAsJsonArray("providers")) {
+            JsonObject entry = provider.getAsJsonObject();
+            if ("dialogdeck:gui/badge__w34_h34_a58.png".equals(
+                    entry.has("file") ? entry.get("file").getAsString() : "")) {
+                sawBadge = true;
+                assertEquals(58, entry.get("ascent").getAsInt());
+                assertEquals(58, entry.get("height").getAsInt());
+            }
+        }
+        assertTrue(sawBadge);
+    }
+
+    @Test
+    void shippedDrawnExampleAssetDecodesToPng() throws Exception {
+        String base64 = Files.readString(
+                Path.of("src/main/resources/assets/drawn_example.png.b64"));
+        BufferedImage image = ImageIO.read(new ByteArrayInputStream(
+                Base64.getMimeDecoder().decode(base64)));
+        assertNotNull(image);
+        assertEquals(256, image.getWidth());
+        assertEquals(144, image.getHeight());
     }
 }

@@ -1,0 +1,78 @@
+{
+  "id": "drawn",
+  "title": "<gold>Drawn hub</gold>",
+  "externalTitle": "Drawn hub",
+  "type": "drawn",
+  "columns": 3,
+  "canvas": {
+    "width": 256,
+    "height": 144,
+    "background": "drawn_example"
+  },
+  "elements": [
+    {
+      "type": "text",
+      "x": 12,
+      "y": 10,
+      "text": "<gold><bold>Server hub</bold></gold>"
+    },
+    {
+      "type": "text",
+      "x": 12,
+      "y": 48,
+      "text": "<gray>Welcome, <white>{player}</white>. This screen is a picture</gray>"
+    },
+    {
+      "type": "text",
+      "x": 12,
+      "y": 60,
+      "text": "<gray>drawn by the DialogDeck resource pack.</gray>"
+    },
+    {
+      "type": "image",
+      "asset": "example_hub",
+      "x": 18,
+      "y": 86,
+      "width": 34,
+      "height": 34
+    }
+  ],
+  "buttons": [
+    {
+      "label": "Menu",
+      "tooltip": "Chest menu",
+      "actions": [
+        {
+          "type": "open",
+          "value": "menu"
+        }
+      ]
+    },
+    {
+      "label": "Warps",
+      "actions": [
+        {
+          "type": "open",
+          "value": "warps"
+        }
+      ]
+    },
+    {
+      "label": "Rules",
+      "actions": [
+        {
+          "type": "open",
+          "value": "rules"
+        }
+      ]
+    }
+  ],
+  "exitButton": {
+    "label": "Close",
+    "actions": [
+      {
+        "type": "close"
+      }
+    ]
+  }
+}

@@ -22,7 +22,9 @@ public record DialogDef(
         Integer rows,
         String filler,
         List<SlotItem> slots,
-        Background background
+        Background background,
+        Canvas canvas,
+        List<Element> elements
 ) {
     public DialogDef {
         type = type == null || type.isBlank() ? "multi_action" : type;
@@ -30,11 +32,17 @@ public record DialogDef(
         inputs = inputs == null ? List.of() : List.copyOf(inputs);
         buttons = buttons == null ? List.of() : List.copyOf(buttons);
         slots = slots == null ? List.of() : List.copyOf(slots);
+        elements = elements == null ? List.of() : List.copyOf(elements);
     }
 
     /** True for chest inventory menus, false for native dialogs. */
     public boolean isMenu() {
         return "inventory".equals(type);
+    }
+
+    /** True for drawn dialogs: a picture canvas on a native dialog. */
+    public boolean isDrawn() {
+        return "drawn".equals(type);
     }
 
     public int rowsOrDefault() {
@@ -183,6 +191,50 @@ public record DialogDef(
         /** Bitmap provider ascent: 13 aligns the top with the chest top. */
         public int ascent() {
             return 13 - offsetYOrDefault();
+        }
+    }
+
+    /**
+     * Drawn dialog canvas in GUI pixels. The picture is composed into one
+     * plain message body entry from font glyphs; buttons stay native dialog
+     * buttons in a grid under it. background is an optional asset name drawn
+     * stretched over the whole canvas.
+     */
+    public record Canvas(Integer width, Integer height, String background) {
+        public int widthOrDefault() {
+            return width == null ? 256 : width;
+        }
+
+        public int heightOrDefault() {
+            return height == null ? 144 : height;
+        }
+    }
+
+    /**
+     * One drawn element. Image elements reference a PNG asset and are drawn
+     * at x, y with the given drawn size. Text elements carry MiniMessage;
+     * in game they render under the picture, shifted to x, because native
+     * dialog text cannot float at an arbitrary y inside the picture.
+     */
+    public record Element(
+            String type,
+            String asset,
+            Integer x,
+            Integer y,
+            Integer width,
+            Integer height,
+            String text
+    ) {
+        public int xOrDefault() {
+            return x == null ? 0 : x;
+        }
+
+        public int yOrDefault() {
+            return y == null ? 0 : y;
+        }
+
+        public boolean isImage() {
+            return "image".equals(type);
         }
     }
 }
